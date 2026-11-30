@@ -1,0 +1,170 @@
+solid fixture
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 50 50 0
+vertex 50 40 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 40 50 0
+vertex 50 50 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 2
+vertex 50 40 2
+vertex 50 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 2
+vertex 50 50 2
+vertex 40 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 50 40 0
+vertex 50 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 50 40 2
+vertex 40 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 50 40 0
+vertex 50 50 0
+vertex 50 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 50 40 0
+vertex 50 50 2
+vertex 50 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 50 50 0
+vertex 40 50 0
+vertex 40 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 50 50 0
+vertex 40 50 2
+vertex 50 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 50 0
+vertex 40 40 0
+vertex 40 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 50 0
+vertex 40 40 2
+vertex 40 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 40 0
+vertex 61 50 0
+vertex 61 40 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 40 0
+vertex 51 50 0
+vertex 61 50 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 40 2
+vertex 61 40 2
+vertex 61 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 40 2
+vertex 61 50 2
+vertex 51 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 40 0
+vertex 61 40 0
+vertex 61 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 40 0
+vertex 61 40 2
+vertex 51 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 61 40 0
+vertex 61 50 0
+vertex 61 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 61 40 0
+vertex 61 50 2
+vertex 61 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 61 50 0
+vertex 51 50 0
+vertex 51 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 61 50 0
+vertex 51 50 2
+vertex 61 50 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 50 0
+vertex 51 40 0
+vertex 51 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 51 50 0
+vertex 51 40 2
+vertex 51 50 2
+endloop
+endfacet
+endsolid fixture

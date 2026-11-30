@@ -1,0 +1,32 @@
+{
+  "url": "https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.3",
+  "archive_sha256": "b584b648c650e317fa506490317a57f38d1cf9b71d94656c717ce8ed395ea5e2",
+  "files": {
+    "TKPrim.dll": "30c1ff1f5954cebaa72bf414e1882c8a94fca28e3d0543b9a8dd91c7b208cb57",
+    "TKGeomAlgo.dll": "9df9ef92bc58c325e0e77eff79e555506c6659397a2d13e44de8a0dd22c8a893",
+    "TKMesh.dll": "f5fa86580ec552635826a089acf4dbc4a34acfdf92fdc98d470cc2e427126176",
+    "TKVCAF.dll": "6b41758482778bad467db9a2ee333e7d7cbda4b165ae241365743fe098693607",
+    "TKCAF.dll": "a133619e59e3961923dc070d8ee68b5e39607e4649c7d0df5c617b99c2332712",
+    "TKShHealing.dll": "24144567f18b2fac51d58f6f2476e36b2d87db7b33261064e2ea5a557ca13070",
+    "TKMath.dll": "957dee5f3434ddcf837478e7daf48aaa4949303128d1effec2e98cf8f351be7c",
+    "TKLCAF.dll": "adca0bd476657bf656d4cd21c979dc2c1f11ec408a001a8050ffad628e7ce44d",
+    "TKService.dll": "b8691a69b2a14bd8c2f06904f35a46667fa48f9e2a6138425ad64a582031e44b",
+    "TKXSBase.dll": "a3cc6fc3836a33ce9933ad19ba402c79a43586e5d5d9672e9ecf584e2ee158b0",
+    "TKG3d.dll": "ec88deeebc2fcc3aba69c71eebd9248b236705c195b4e6555b532bb26ae26645",
+    "TKGeomBase.dll": "ca60452420c3146e0771396f67e788b29e22ab5cda0ced957f228345d10ed137",
+    "TKG2d.dll": "38df31a5f4c1f3939eddfcbcea9dcd947bb852242c2a74410052183b71e1f8fa",
+    "TKBool.dll": "a8e066b8dfd91e38706ffeb452b77f23486cd7582151e86dd1fdd9ede4d7cf64",
+    "TKTopAlgo.dll": "3e311c52554db4170594270b36316223e4b9e4fdc12bd77c55815c943ae7fd9b",
+    "TKOffset.dll": "54028f01003388d753e7bd311b91522f91a9c651f07dec4798516038f5f51b65",
+    "TKBRep.dll": "ad9c60f6ea71567e98fc8088a9dceccc056a680049d99aad47abfefd1c31c99e",
+    "TKXCAF.dll": "2cd86fa69851bea587c43010881168f164bbad66cd4d9763cf86a2f09ca4961e",
+    "TKHLR.dll": "419d7c7aa2aac5e7c02f1223f54ef1b3e0a0866a58c7edb52ecc659b33a9569d",
+    "TKDE.dll": "d7e01ade34d0ebfc10fc986f8d9f536b7004d7ca313f91c4fbc241004404eefd",
+    "TKV3d.dll": "76ad73da8a343a6bd84298b843b95a2f4b5d622b93bcbd119455a1574b95ed38",
+    "TKFillet.dll": "5983d4d4a3faab257bf9cb4736d5b31cd7a021d1c1700ca5367e2653cd51bb69",
+    "TKCDF.dll": "459ed2f9936da5c94fed6cdb12c64d1adeea129501a3bf6bb016fed67b53f62f",
+    "TKernel.dll": "d1b56e91cbfa878eab3d0580d386c92c083bee4b9b72eca9ede5006bb48d09ee",
+    "TKBO.dll": "0d2327237784b95c220539248fab04b1a3451c8be74bce6143189fc000892e72",
+    "TKDESTEP.dll": "57fa51d34928dff9cbca475f06884c993285e35d532d0ca66d9584c122f4ddb7"
+  }
+}

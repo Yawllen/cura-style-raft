@@ -1,0 +1,8 @@
+{
+  "plugin_name": "cura-style-raft-prototype",
+  "installed_from": "local",
+  "installed_version": "0.1.0a6",
+  "enabled": true,
+  "capabilities": [{"Cura-style raft": true}],
+  "permissions": {}
+}

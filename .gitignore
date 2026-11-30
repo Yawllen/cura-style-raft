@@ -1,0 +1,7 @@
+/build/
+/dist/
+/work/
+/.venv/
+__pycache__/
+*.py[cod]
+*.whl

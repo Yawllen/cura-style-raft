@@ -1,0 +1,276 @@
+{
+  "source_sha256": "e0bb6191c47c7fe48bb2f6bd7d184bdf351e6f38f29f59abb1470e689e3a4173",
+  "engine": "Cura_SteamEngine 5.13.0",
+  "layers": {
+    "-7": {
+      "deposition": {
+        "SUPPORT-INTERFACE": {
+          "segments": 295,
+          "xy_mm": 2718.024957508689,
+          "e_mm": 216.96451,
+          "z_mm": [
+            0.24
+          ]
+        }
+      },
+      "travel_moves": 59,
+      "retracted_e_mm": 44.799999999999926,
+      "restored_e_mm": 44.79999999999994
+    },
+    "-6": {
+      "deposition": {
+        "SUPPORT": {
+          "segments": 283,
+          "xy_mm": 4050.1730445197095,
+          "e_mm": 303.09592999999995,
+          "z_mm": [
+            0.465
+          ]
+        }
+      },
+      "travel_moves": 4,
+      "retracted_e_mm": 2.3999999999999204,
+      "restored_e_mm": 2.399999999999949
+    },
+    "-5": {
+      "deposition": {
+        "SUPPORT-INTERFACE": {
+          "segments": 480,
+          "xy_mm": 10047.032537757297,
+          "e_mm": 250.62424,
+          "z_mm": [
+            0.615
+          ]
+        }
+      },
+      "travel_moves": 7,
+      "retracted_e_mm": 4.0,
+      "restored_e_mm": 4.0
+    },
+    "-4": {
+      "deposition": {
+        "SUPPORT-INTERFACE": {
+          "segments": 512,
+          "xy_mm": 10047.466677753442,
+          "e_mm": 250.63507000000004,
+          "z_mm": [
+            0.765
+          ]
+        }
+      },
+      "travel_moves": 4,
+      "retracted_e_mm": 2.3999999999999773,
+      "restored_e_mm": 2.3999999999999773
+    },
+    "-3": {
+      "deposition": {
+        "SUPPORT-INTERFACE": {
+          "segments": 491,
+          "xy_mm": 10047.274637778,
+          "e_mm": 250.63028999999995,
+          "z_mm": [
+            0.915
+          ]
+        }
+      },
+      "travel_moves": 19,
+      "retracted_e_mm": 11.999999999999773,
+      "restored_e_mm": 11.999999999999773
+    },
+    "-2": {
+      "deposition": {
+        "SUPPORT": {
+          "segments": 276,
+          "xy_mm": 558.2781157428706,
+          "e_mm": 11.60525000000007,
+          "z_mm": [
+            1.04
+          ]
+        }
+      },
+      "travel_moves": 94,
+      "retracted_e_mm": 36.80000000000018,
+      "restored_e_mm": 36.80000000000018
+    },
+    "-1": {
+      "deposition": {
+        "SUPPORT": {
+          "segments": 276,
+          "xy_mm": 558.2781157428706,
+          "e_mm": 11.60525000000007,
+          "z_mm": [
+            1.165
+          ]
+        }
+      },
+      "travel_moves": 94,
+      "retracted_e_mm": 36.7999999999995,
+      "restored_e_mm": 36.79999999999927
+    },
+    "0": {
+      "deposition": {
+        "SUPPORT": {
+          "segments": 276,
+          "xy_mm": 558.2781157428706,
+          "e_mm": 18.568409999999858,
+          "z_mm": [
+            1.365
+          ]
+        },
+        "WALL-INNER": {
+          "segments": 871,
+          "xy_mm": 963.3147046381881,
+          "e_mm": 32.240780000000086,
+          "z_mm": [
+            1.365
+          ]
+        },
+        "WALL-OUTER": {
+          "segments": 424,
+          "xy_mm": 479.3089237103733,
+          "e_mm": 15.941880000000083,
+          "z_mm": [
+            1.365
+          ]
+        },
+        "SKIN": {
+          "segments": 621,
+          "xy_mm": 2516.2785374463024,
+          "e_mm": 104.8754899999999,
+          "z_mm": [
+            1.365
+          ]
+        }
+      },
+      "travel_moves": 400,
+      "retracted_e_mm": 96.00000000000205,
+      "restored_e_mm": 96.00000000000227
+    },
+    "1": {
+      "deposition": {
+        "SUPPORT": {
+          "segments": 343,
+          "xy_mm": 451.7023647220885,
+          "e_mm": 11.285049999999956,
+          "z_mm": [
+            1.39
+          ]
+        },
+        "SUPPORT-INTERFACE": {
+          "segments": 790,
+          "xy_mm": 670.59596749951,
+          "e_mm": 21.3578500000001,
+          "z_mm": [
+            1.39
+          ]
+        },
+        "WALL-INNER": {
+          "segments": 899,
+          "xy_mm": 963.8814797097264,
+          "e_mm": 24.221519999999828,
+          "z_mm": [
+            1.39
+          ]
+        },
+        "WALL-OUTER": {
+          "segments": 440,
+          "xy_mm": 479.49891584971056,
+          "e_mm": 11.961150000000089,
+          "z_mm": [
+            1.39
+          ]
+        },
+        "SKIN": {
+          "segments": 916,
+          "xy_mm": 2513.224465887617,
+          "e_mm": 78.65021000000002,
+          "z_mm": [
+            1.39
+          ]
+        }
+      },
+      "travel_moves": 126,
+      "retracted_e_mm": 74.39999999999873,
+      "restored_e_mm": 74.39999999999873
+    },
+    "2": {
+      "deposition": {
+        "SUPPORT": {
+          "segments": 340,
+          "xy_mm": 441.63672420467003,
+          "e_mm": 11.018620000000055,
+          "z_mm": [
+            1.54
+          ]
+        },
+        "SUPPORT-INTERFACE": {
+          "segments": 792,
+          "xy_mm": 670.6166033364019,
+          "e_mm": 21.35383999999999,
+          "z_mm": [
+            1.54
+          ]
+        },
+        "WALL-INNER": {
+          "segments": 902,
+          "xy_mm": 964.4378467964596,
+          "e_mm": 24.288119999999935,
+          "z_mm": [
+            1.54
+          ]
+        },
+        "WALL-OUTER": {
+          "segments": 435,
+          "xy_mm": 479.7544930047582,
+          "e_mm": 11.967519999999922,
+          "z_mm": [
+            1.54
+          ]
+        },
+        "SKIN": {
+          "segments": 911,
+          "xy_mm": 2530.6842560867553,
+          "e_mm": 79.17276000000015,
+          "z_mm": [
+            1.54
+          ]
+        }
+      },
+      "travel_moves": 141,
+      "retracted_e_mm": 81.59999999999968,
+      "restored_e_mm": 81.59999999999968
+    }
+  },
+  "transitions": [
+    {
+      "from_layer": -3,
+      "to_layer": 0,
+      "from_z_mm": 0.915,
+      "to_z_mm": 1.365,
+      "travel_xyz_mm": 757.9241208727382,
+      "deposited_e_mm": 41.778909999999996,
+      "retracted_e_mm": 111.20000000000095,
+      "restored_e_mm": 111.20000000000094
+    },
+    {
+      "from_layer": 0,
+      "to_layer": 1,
+      "from_z_mm": 1.365,
+      "to_z_mm": 1.39,
+      "travel_xyz_mm": 288.2366134274639,
+      "deposited_e_mm": 32.642900000000054,
+      "retracted_e_mm": 26.39999999999938,
+      "restored_e_mm": 26.39999999999941
+    },
+    {
+      "from_layer": 1,
+      "to_layer": 2,
+      "from_z_mm": 1.39,
+      "to_z_mm": 1.54,
+      "travel_xyz_mm": 282.98126767438316,
+      "deposited_e_mm": 32.372460000000046,
+      "retracted_e_mm": 25.59999999999968,
+      "restored_e_mm": 25.59999999999968
+    }
+  ]
+}

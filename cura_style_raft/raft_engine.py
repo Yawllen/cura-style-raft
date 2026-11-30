@@ -1,0 +1,202 @@
+"""Run a fixed CuraEngine invocation and export only verified extracted data."""
+import json
+import hashlib
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import struct
+import tempfile
+
+from .cura_compat import check_resolved
+from .validation.gcode import extract_gcode
+
+
+def _engine_error(code, log):
+    errors = [line.strip() for line in log.splitlines()
+              if re.search(r"\[(error|critical)\]|^Error:", line, re.IGNORECASE)]
+    if errors:
+        return f"CuraEngine failed ({code}): " + " | ".join(errors[-3:])[-1000:]
+    if code in (0xC000013A, -1073741510):
+        return "CuraEngine was interrupted by Windows while generating the raft (0xC000013A)"
+    return f"CuraEngine did not produce a usable raft (exit code {code})"
+
+
+def _validate_stl(path, settings, cancelled=None):
+    bounds = (settings['machine_width'], settings['machine_depth'], settings['machine_height'])
+    count = 0
+    min_z = float('inf')
+    max_z = 0.0
+
+    def vertex(point):
+        nonlocal count, min_z, max_z
+        if any(not math.isfinite(v) or v < 0 or v > bounds[i] for i, v in enumerate(point)):
+            raise ValueError(f'STL vertex outside printer limits: {path}')
+        count += 1
+        min_z = min(min_z, point[2])
+        max_z = max(max_z, point[2])
+
+    with path.open('rb') as source:
+        header = source.read(84)
+        triangles = struct.unpack('<I', header[80:84])[0] if len(header) == 84 else 0
+        if triangles and 84 + triangles * 50 == path.stat().st_size:
+            for index in range(triangles):
+                if index % 1024 == 0 and cancelled and cancelled():
+                    raise RuntimeError('CuraEngine generation cancelled')
+                values = struct.unpack('<12fH', source.read(50))
+                for i in (3, 6, 9):
+                    vertex(values[i:i + 3])
+        else:
+            source.seek(0)
+            for index, raw in enumerate(source):
+                if index % 1024 == 0 and cancelled and cancelled():
+                    raise RuntimeError('CuraEngine generation cancelled')
+                words = raw.split()
+                if words and words[0].lower() == b'vertex':
+                    if len(words) != 4:
+                        raise ValueError(f'invalid STL vertex: {path}')
+                    try:
+                        vertex(tuple(float(x) for x in words[1:]))
+                    except ValueError as exc:
+                        raise ValueError(f'invalid STL vertex: {path}') from exc
+    if count < 3 or count % 3:
+        raise ValueError(f'invalid or empty STL: {path}')
+    if min_z > 0.001:
+        raise ValueError(f'STL does not start on the bed: {path}')
+    clearance = (settings['raft_base_thickness']
+                 + settings['raft_interface_layers'] * settings['raft_interface_thickness']
+                 + settings['raft_surface_layers'] * settings['raft_surface_thickness']
+                 + settings['raft_airgap'])
+    # Cura can round the last printable layer above the STL's highest vertex.
+    layer_allowance = max(settings['layer_height_0'], settings['layer_height'])
+    if max_z + clearance + layer_allowance > bounds[2]:
+        raise ValueError(f'STL and conservative raft clearance exceed machine height: {path}')
+
+
+def _run(command, cwd, cancelled):
+    if cancelled and cancelled():
+        raise RuntimeError('CuraEngine cancelled')
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+    # Named files under plugin storage can be opened by path under Orca's audit.
+    with tempfile.NamedTemporaryFile(dir=cwd) as empty, tempfile.NamedTemporaryFile(dir=cwd) as log:
+        process = subprocess.Popen(command, executable=command[0], cwd=cwd,
+                                   stdout=log, stderr=subprocess.STDOUT, shell=False, stdin=empty,
+                                   creationflags=creationflags)
+        try:
+            while process.poll() is None:
+                if cancelled and cancelled():
+                    raise RuntimeError('CuraEngine cancelled')
+                if os.fstat(log.fileno()).st_size > 16 * 1024 * 1024:
+                    raise RuntimeError('CuraEngine log exceeds 16 MiB')
+                try:
+                    process.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+        size = log.seek(0, os.SEEK_END)
+        if size > 16 * 1024 * 1024:
+            raise RuntimeError('CuraEngine log exceeds 16 MiB')
+        log.seek(max(0, size - 65536))
+        return process.returncode, log.read().decode('utf-8', errors='replace')
+
+
+def generate(stl_paths, config, engine_path, definition_path, work_dir, output_path, cancelled=None, source_gcode_path=None):
+    engine = Path(engine_path).resolve(strict=True)
+    definition = Path(definition_path).resolve(strict=True)
+    work = Path(work_dir).resolve(strict=True)
+    output = Path(output_path).resolve()
+    source_output = Path(source_gcode_path).resolve() if source_gcode_path is not None else None
+    models = [Path(path).resolve(strict=True) for path in stl_paths]
+    if not models or not work.is_dir() or not engine.is_file() or not definition.is_file():
+        raise ValueError('invalid engine, definition, work directory or models')
+    if output in models or output in (engine, definition):
+        raise ValueError('output must not overwrite an input')
+    if output.suffix.lower() != '.json':
+        raise ValueError('output must be a JSON file')
+    if source_output and (source_output in models or source_output in (engine, definition, output)
+                          or source_output.suffix.lower() != '.gcode'):
+        raise ValueError('diagnostic G-code must be a separate .gcode file')
+    for model in models:
+        if model.suffix.lower() != '.stl' or not model.is_file() or not (0 < model.stat().st_size <= 512 * 1024 * 1024):
+            raise ValueError(f'invalid STL: {model}')
+        _validate_stl(model, config.settings, cancelled)
+    check_resolved(definition, config.settings)
+    result, banner = _run([str(engine)], str(work), cancelled)
+    if not re.search(r'Cura_SteamEngine version 5\.13\.0(?:\b|$)', banner):
+        raise ValueError('engine does not identify itself as CuraEngine 5.13.0')
+    with tempfile.TemporaryDirectory(prefix='cura-raft-', dir=work) as tmp:
+        gcode = Path(tmp) / 'source.gcode'
+        settings = dict(config.settings)
+        settings.update({'machine_start_gcode': '', 'machine_end_gcode': '', 'center_object': False,
+                         'mesh_position_x': 0, 'mesh_position_y': 0, 'mesh_position_z': 0,
+                         'mesh_rotation_matrix': '[[1,0,0],[0,1,0],[0,0,1]]',
+                         'machine_firmware_retract': False, 'relative_extrusion': False})
+        # Cura adds half the bed dimensions when machine_center_is_zero is false.
+        if not settings.get('machine_center_is_zero'):
+            settings['mesh_position_x'] = -settings['machine_width'] / 2
+            settings['mesh_position_y'] = -settings['machine_depth'] / 2
+        resolved_file = Path(tmp) / 'resolved.json'
+        resolved_bytes = json.dumps({'global': settings, 'extruder.0': settings}, sort_keys=True,
+                                    separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('utf-8')
+        resolved_file.write_bytes(resolved_bytes)
+        cmd = [str(engine), 'slice', '-j', str(definition), '-r', str(resolved_file)]
+        for model in models:
+            cmd.extend(['-l', str(model), '-s', 'center_object=false',
+                        '-s', f"mesh_position_x={settings['mesh_position_x']}",
+                        '-s', f"mesh_position_y={settings['mesh_position_y']}", '-s', 'mesh_position_z=0'])
+        cmd.extend(['-o', str(gcode)])
+        code, log = _run(cmd, str(work), cancelled)
+        if code or not gcode.is_file() or not (0 < gcode.stat().st_size <= 1024 * 1024 * 1024):
+            raise RuntimeError(_engine_error(code, log))
+        if cancelled and cancelled():
+            raise RuntimeError('CuraEngine generation cancelled')
+        plan = extract_gcode(gcode, config, cancelled)
+        plan['provenance']['inputs'] = [p.name for p in models]
+        plan['provenance']['filament_diameter_mm'] = settings['material_diameter']
+        plan['provenance']['settings_sha256'] = hashlib.sha256(resolved_bytes).hexdigest()
+        if config.provenance:
+            plan['provenance']['profile'] = config.provenance
+        output.parent.mkdir(parents=True, exist_ok=True)
+        temp_name = source_temp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', prefix='.cura-raft-', suffix='.json',
+                                             dir=output.parent, encoding='utf-8', newline='\n',
+                                             delete=False) as target:
+                temp_name = target.name
+                json.dump(plan, target, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+                target.flush()
+                os.fsync(target.fileno())
+            if source_output:
+                source_output.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(prefix='.cura-raft-', suffix='.gcode',
+                                                 dir=source_output.parent, delete=False) as target:
+                    source_temp = target.name
+                    with gcode.open('rb') as original:
+                        while True:
+                            if cancelled and cancelled():
+                                raise RuntimeError('CuraEngine generation cancelled')
+                            chunk = original.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            target.write(chunk)
+                    target.flush()
+                    os.fsync(target.fileno())
+            if cancelled and cancelled():
+                raise RuntimeError('CuraEngine generation cancelled')
+            if source_output:
+                os.replace(source_temp, source_output)
+            os.replace(temp_name, output)
+        finally:
+            if temp_name and os.path.exists(temp_name):
+                os.unlink(temp_name)
+            if source_temp and os.path.exists(source_temp):
+                os.unlink(source_temp)
+    return plan

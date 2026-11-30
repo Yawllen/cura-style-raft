@@ -1,0 +1,22 @@
+{
+  "orca": {
+    "tag": "v2.5.3",
+    "sha": "40c05129f566f3aef354ef4f9a6b3761fc678365",
+    "patch_branch": "cura-raft-api",
+    "compiled": true,
+    "wheel_install_and_slicing_verified": true
+  },
+  "cura": {
+    "tag": "5.13.0",
+    "sha": "1fb8a7610460e03ec62da950d1c173a249b23b59"
+  },
+  "curaengine_source": {
+    "tag": "5.13.0",
+    "sha": "636f9608621fd1d6c1b75ad2a969de53beabfbc6",
+    "binary_source_commit_proven": false
+  },
+  "current_engine_sample": {
+    "sha": "a5cdf4003a0e7bfdde50f7c0eda3d3e23de3934b",
+    "scope": "selected raft/height formulas only; not a complete diff"
+  }
+}

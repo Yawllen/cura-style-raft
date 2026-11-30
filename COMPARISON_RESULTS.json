@@ -1,0 +1,442 @@
+{
+  "scope": "CuraEngine extraction backend; native Orca output is not verified",
+  "machine": {
+    "machine_width": 220,
+    "machine_depth": 220,
+    "machine_height": 250,
+    "machine_nozzle_size": 0.4,
+    "material_diameter": 1.75
+  },
+  "original_user_reference_available": false,
+  "cases": [
+    {
+      "name": "rectangle",
+      "elapsed_seconds": 0.12292239999987942,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 60,
+          "length_mm": 465.185205603671,
+          "volume_mm3": 89.31554835477097
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 82,
+          "length_mm": 640.5325689334408,
+          "volume_mm3": 115.29586379249209
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 172,
+          "length_mm": 1572.3625293515906,
+          "volume_mm3": 94.34176967852913
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 176,
+          "length_mm": 1573.696759455574,
+          "volume_mm3": 94.42179340652385
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 172,
+          "length_mm": 1572.3625293515906,
+          "volume_mm3": 94.34174562571033
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39,
+        1.54
+      ],
+      "recorded_movements": 1128,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "a9af9f110a18bc450cb6aa87c75214384fb7c9ea45f91dea24d96d959484eea3"
+    },
+    {
+      "name": "disjoint",
+      "elapsed_seconds": 0.16017699999974866,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 127,
+          "length_mm": 406.81183316315617,
+          "volume_mm3": 78.10787287531654
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 118,
+          "length_mm": 527.409342098919,
+          "volume_mm3": 94.93368549524745
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 217,
+          "length_mm": 1286.6943715080292,
+          "volume_mm3": 77.20165887593907
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 219,
+          "length_mm": 1286.4723565570073,
+          "volume_mm3": 77.18833361434935
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 217,
+          "length_mm": 1286.6943715080292,
+          "volume_mm3": 77.20165887593907
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39,
+        1.54
+      ],
+      "recorded_movements": 1413,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "db970522fb7af89fca08adac3291e110d8f54cbe7016de311b7b82a053330f1f"
+    },
+    {
+      "name": "ring",
+      "elapsed_seconds": 0.18845580000015616,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 133,
+          "length_mm": 756.2944951956267,
+          "volume_mm3": 145.20855051549364
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 172,
+          "length_mm": 997.7075496174696,
+          "volume_mm3": 179.5873405719278
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 351,
+          "length_mm": 2440.4190641523096,
+          "volume_mm3": 146.42516614089212
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 355,
+          "length_mm": 2443.445250539731,
+          "volume_mm3": 146.60669276402885
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 351,
+          "length_mm": 2440.4190641523096,
+          "volume_mm3": 146.42516614089206
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39,
+        1.54
+      ],
+      "recorded_movements": 2770,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "73f94d7c3bdfc4d1d7bdd825309016ceccf045984e38eb1e7d52b711b568c54f"
+    },
+    {
+      "name": "thin_islands",
+      "elapsed_seconds": 0.10251140000036685,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 99,
+          "length_mm": 346.2573795781183,
+          "volume_mm3": 66.4814137685354
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 87,
+          "length_mm": 463.5537397000618,
+          "volume_mm3": 83.43968526134485
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 153,
+          "length_mm": 1138.1046943835033,
+          "volume_mm3": 68.28626512938281
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 154,
+          "length_mm": 1137.677439778317,
+          "volume_mm3": 68.26064887740976
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 153,
+          "length_mm": 1138.1046943835033,
+          "volume_mm3": 68.28628918220157
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39,
+        1.54
+      ],
+      "recorded_movements": 856,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "d783ec2322cc7dd43978b623d6ebb062b6088cebfcf2ecaef1cd85248423a73b"
+    },
+    {
+      "name": "close_models",
+      "elapsed_seconds": 0.10076740000022255,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 62,
+          "length_mm": 303.6300111556265,
+          "volume_mm3": 58.29696113109588
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 68,
+          "length_mm": 400.00894987988795,
+          "volume_mm3": 72.00160783104542
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 140,
+          "length_mm": 980.5594171090672,
+          "volume_mm3": 58.83357951749865
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 141,
+          "length_mm": 980.6236270815406,
+          "volume_mm3": 58.83740391568058
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 140,
+          "length_mm": 980.5594171090672,
+          "volume_mm3": 58.83357951749867
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39,
+        1.54
+      ],
+      "recorded_movements": 1031,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "cd23eb9eade264cdb2b6f95416f79b7c144fa39d1edd483dd780512bf9903a68"
+    },
+    {
+      "name": "complex",
+      "elapsed_seconds": 0.13155149999965943,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 88,
+          "length_mm": 807.6928805181828,
+          "volume_mm3": 155.07703720517898
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 120,
+          "length_mm": 1149.0177278878457,
+          "volume_mm3": 206.82318909579146
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 240,
+          "length_mm": 2836.7596733118653,
+          "volume_mm3": 170.20558672254936
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 246,
+          "length_mm": 2833.9989708756916,
+          "volume_mm3": 170.03993495979014
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 240,
+          "length_mm": 2836.7596733118653,
+          "volume_mm3": 170.20558672254936
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39,
+        1.54
+      ],
+      "recorded_movements": 1876,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "898f2d3b87385d31ca0c4f748b3047b134482c9b674c684c0b2ab551f26f5881"
+    },
+    {
+      "name": "one_layer",
+      "elapsed_seconds": 0.0846929999997883,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 60,
+          "length_mm": 465.185205603671,
+          "volume_mm3": 89.31554835477097
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 82,
+          "length_mm": 640.5325689334408,
+          "volume_mm3": 115.29586379249209
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 172,
+          "length_mm": 1572.3625293515906,
+          "volume_mm3": 94.34176967852913
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 176,
+          "length_mm": 1573.696759455574,
+          "volume_mm3": 94.42179340652385
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 172,
+          "length_mm": 1572.3625293515906,
+          "volume_mm3": 94.34174562571033
+        }
+      ],
+      "model_z": [
+        1.365
+      ],
+      "recorded_movements": 838,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "299fabde2ebe19e9deefead5d3847a6f489b3667968de4a6c7a4039a9ba6d291"
+    },
+    {
+      "name": "two_layers",
+      "elapsed_seconds": 0.0865484000005381,
+      "raft_layers": [
+        {
+          "kind": "base",
+          "z": 0.24,
+          "height": 0.24,
+          "paths": 60,
+          "length_mm": 465.185205603671,
+          "volume_mm3": 89.31554835477097
+        },
+        {
+          "kind": "interface",
+          "z": 0.46499999999999997,
+          "height": 0.22499999999999998,
+          "paths": 82,
+          "length_mm": 640.5325689334408,
+          "volume_mm3": 115.29586379249209
+        },
+        {
+          "kind": "surface",
+          "z": 0.615,
+          "height": 0.15,
+          "paths": 172,
+          "length_mm": 1572.3625293515906,
+          "volume_mm3": 94.34176967852913
+        },
+        {
+          "kind": "surface",
+          "z": 0.765,
+          "height": 0.15,
+          "paths": 176,
+          "length_mm": 1573.696759455574,
+          "volume_mm3": 94.42179340652385
+        },
+        {
+          "kind": "surface",
+          "z": 0.915,
+          "height": 0.15,
+          "paths": 172,
+          "length_mm": 1572.3625293515906,
+          "volume_mm3": 94.34174562571033
+        }
+      ],
+      "model_z": [
+        1.365,
+        1.39
+      ],
+      "recorded_movements": 981,
+      "settings_sha256": "32dbf656cd2df1e473a2f7f51c1fe67d3fcf5924ad8c00fda32a15bf0c093df4",
+      "source_sha256": "cc39ca8426a368ddd742558d5393a39d997cb370bbf028c02bb10634795462dd"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "release": "UltiMaker Cura 5.13.0",
+  "msi_sha256": "d049b1e9bd80adb2defbb76fcd8e5bfc395e297bd0141b4f2894e37d09d1c33c",
+  "source": "https://github.com/Ultimaker/Cura/releases/tag/5.13.0",
+  "binaries": {
+    "Arcus.dll": "6f5ff9ce6c2925baa1c745dd366d87ab406f95b296f5ab07a7a2705f85d05066",
+    "CuraEngine.exe": "36e36d4618cd09a0cd8802a565c2cdbe54804eb750ac84303a0c6d6f784afde2",
+    "MSVCP140.dll": "9057d39b36b6c7d054865ee2bf9cde7a490fe3b01ec4e82514687e24f576269f",
+    "MSVCP140_ATOMIC_WAIT.dll": "fbf41e4b53f51bbf73fee37b6120103fea6b7d5ae29916f8ef50c50cfdedeead",
+    "polyclipping.dll": "aec996c28bb92bef078802fbdd1b460f4557888fdb122f71c794314e366411be",
+    "tbb12.dll": "38aa88986cf645b2a16a72947c6b92b00da474b41307925287a6744c62890b27",
+    "VCRUNTIME140.dll": "da72e6677bd1bcd01c453c1998aaa19aeaf6659f4774cf6848409da8232a95b2",
+    "VCRUNTIME140_1.dll": "26e470b29bed3d873e0c328186e53f95e9edbfe0b0fd0cda44743a0b1a04a828"
+  }
+}

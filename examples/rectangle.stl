@@ -1,0 +1,86 @@
+solid fixture
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 60 60 0
+vertex 60 40 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 40 60 0
+vertex 60 60 0
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 2
+vertex 60 40 2
+vertex 60 60 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 2
+vertex 60 60 2
+vertex 40 60 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 60 40 0
+vertex 60 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 40 0
+vertex 60 40 2
+vertex 40 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 60 40 0
+vertex 60 60 0
+vertex 60 60 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 60 40 0
+vertex 60 60 2
+vertex 60 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 60 60 0
+vertex 40 60 0
+vertex 40 60 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 60 60 0
+vertex 40 60 2
+vertex 60 60 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 60 0
+vertex 40 40 0
+vertex 40 40 2
+endloop
+endfacet
+facet normal 0 0 0
+outer loop
+vertex 40 60 0
+vertex 40 40 2
+vertex 40 60 2
+endloop
+endfacet
+endsolid fixture
