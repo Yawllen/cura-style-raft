@@ -1,0 +1,58 @@
+{
+  "release": "v0.1.0a8",
+  "target": "Windows x86-64",
+  "orcaslicer": {
+    "upstream_commit": "40c05129f566f3aef354ef4f9a6b3761fc678365",
+    "patch_sha256": "105658fcc65c42d824bf4e8cb3a6d4587a4a69588405019319aa22abe31ca0a7",
+    "binaries": {
+      "orca-slicer.exe": "881687af493b5ffe1f396390ceb91864ebea9059a107f859826d9dcdf2286177",
+      "OrcaSlicer.dll": "101dde681da3ef3e07b4438f76a02326ee82dec9568361d6e7dfe094891d1ec3"
+    }
+  },
+  "curaengine": {
+    "upstream_commit": "636f9608621fd1d6c1b75ad2a969de53beabfbc6",
+    "patch_sha256": "062d55ddf71a650c2e659b2ce62b9951e9fff6781d80934bf1cc1836505cf4ae",
+    "raft_plan_protocol": 1,
+    "binaries": {
+      "CuraEngine-5.13.0/CuraEngine.exe": "54de097b4f100b4b0b9c0c8a2e401900ad33fc1a12938b628d215964f9158c76",
+      "CuraEngine-5.13.0/msvcp140.dll": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+      "CuraEngine-5.13.0/msvcp140_atomic_wait.dll": "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479",
+      "CuraEngine-5.13.0/polyclipping.dll": "0096cd341bd6946f013f364db17ba2dfdec1ae244e9c316390b8d348dc1ebe58",
+      "CuraEngine-5.13.0/tbb12.dll": "c24770c60016d59c8ae095142d71284d8e1a6532d8fecc03aff95bc63ea8457c",
+      "CuraEngine-5.13.0/vcruntime140.dll": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+      "CuraEngine-5.13.0/vcruntime140_1.dll": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
+    }
+  },
+  "opencascade": {
+    "upstream_tag": "V8_0_1",
+    "source_archive_sha256": "7c033d917ee8f040c0512d289dcc5f02c148889d5bac17c3e25639accb44f0da",
+    "binaries": {
+      "TKBO.dll": "b445e23e5fc483e0dda2751c51cb580d88c9c354c771ade11202a97216869a66",
+      "TKBRep.dll": "0a35216d7594faeb2fd85b93000c57fc52aa239d897adde640a0ec3064bde268",
+      "TKBool.dll": "e4ac82a6fc24875a4aa6ec67761b78c6ee083b7defd65273f08eed57a851a5e7",
+      "TKCAF.dll": "33c19a0b257a1b99d1dc5d51c5eeab1f645b1225e9643fd08e371ff9fa6ef602",
+      "TKCDF.dll": "1c37eb7ebdaa03025937231d52bd9a1db94d863ea6798ac097f49b28a4fe020f",
+      "TKDE.dll": "b9aca40f0b7c79f0726a71ff92ae24a1331e8fa11d4cfaffd40752fdad64def4",
+      "TKDESTEP.dll": "a468f76b9a97bd2c24a8243a897aeccc259c80745eee42d0c0c57a3f09a2aaa3",
+      "TKFillet.dll": "a43cf65d833cf7b0964cca2357abca98b3cace8adc79f0db6bcd41c34d14286c",
+      "TKG2d.dll": "eaa8ca0cd25029f358871a3c27697f567c11a65d0d33ce0401aa5e8728df7857",
+      "TKG3d.dll": "e0fbd827cfd4f026dc2671f06f30c070e0e24a512ad70176f7f881b37fcd6662",
+      "TKGeomAlgo.dll": "03c267c6cd25d1e65483e62c8869e3a01cd120e1bbd6612da5c901dd21d29fe5",
+      "TKGeomBase.dll": "ff791ddd3b0ce75112dc8873c8a41b7fd634800efb5403903a87803e0223ee43",
+      "TKHLR.dll": "a8a811f240532e071c5629f8cf8feddb1b82e5a08d378f5a080f31ac9d228246",
+      "TKLCAF.dll": "9cc0bed56ceb872be0561e05434bcb36f73c4eb9655d99ed855c903de441ae9b",
+      "TKMath.dll": "4b6f6933dc454296e6f93407e7fef1c7340c5926c6ee60e98e7feacd4ddc9a4d",
+      "TKMesh.dll": "41b9e059bafb3a6f996cda3fa4a48ed1175f047b51f7431cfe661ca862991d85",
+      "TKOffset.dll": "1058b941e674ff8b4b01e40af45e63ee8c9f013af12235a301518727a79a2e3a",
+      "TKPrim.dll": "44641ec771e99179533ad66ddf6553b659350d47286aa3b6b7dea9340399d9ce",
+      "TKService.dll": "568dd616de8721de4f245d44f93dbf95c1dc338f90241a2403961386aab11fa3",
+      "TKShHealing.dll": "b9647e17f7e57ccf33b0fa1f59ef4e69b2618f3e7ccbd00ffe882e53cd9a548e",
+      "TKTopAlgo.dll": "011c42df7d573d912197f7105748e9cfd961fbe38e5d94739c6d3e638a4bd8ba",
+      "TKV3d.dll": "e2fc7253f1b5e393b343fa2876814ae9efa43e2c62d4944a7fbd370977c746dd",
+      "TKVCAF.dll": "fef940ada36454634a7f1b57f4d2c410f4669c8a0268998ed27402ce2669119e",
+      "TKXCAF.dll": "13c96cc443f9b4a4ecd9c717166ac3f2e12d05fdf102d71b0de0d778fbae5c62",
+      "TKXSBase.dll": "fb3c16b32a0f7b5b2231e9c3e46c87597b5e7bb4dd6ff16a65724b00ad56ef00",
+      "TKernel.dll": "c21404524a0e54295352ceb23dc70a0eba8a900a569e0b28e544b49180ff0406"
+    }
+  }
+}

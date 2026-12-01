@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "ORCA_DATA=%LOCALAPPDATA%\OrcaCuraRaft-2.5.3-a7"
+set "ORCA_DATA=%LOCALAPPDATA%\OrcaCuraRaft-2.5.3-a8"
 set "RAFT_PLUGIN=%ORCA_DATA%\orca_plugins\cura_style_raft_prototype.whl"
-set "RAFT_WHEEL=cura_style_raft_prototype-0.1.0a7-py3-none-any.whl"
+set "RAFT_WHEEL=cura_style_raft_prototype-0.1.0a8-py3-none-any.whl"
 set "ORCA_CURA_RAFT_ENGINE=%~dp0CuraEngine-5.13.0\CuraEngine.exe"
 set "ORCA_CURA_RAFT_PORTABLE=1"
 if not exist "%~dp0orca-slicer.exe" goto failed

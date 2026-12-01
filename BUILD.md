@@ -10,7 +10,7 @@
 python -B .\tools\build_wheel.py --output-dir .\dist
 ```
 
-Результат — `dist/cura_style_raft_prototype-0.1.0a7-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
+Результат — `dist/cura_style_raft_prototype-0.1.0a8-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
 
 ## Собрать Orca с патчем
 
@@ -44,13 +44,13 @@ try {
 }
 ```
 
-Штатный скрипт складывает приложение в `build/OrcaSlicer` внутри исходников Orca. Для переносимого комплекта поместите туда wheel, `Start Cura Raft.cmd`, `prepare_profiles.py` и `CuraRaft-install-state.json`. Рядом с `orca-slicer.exe` должна быть папка `CuraEngine-5.13.0` с движком и его DLL. Возьмите её из готового комплекта или проверьте свои файлы по [манифесту CuraEngine](CURA_BINARY_PROVENANCE.json).
+Штатный скрипт складывает приложение в `build/OrcaSlicer` внутри исходников Orca. Для переносимого комплекта поместите туда wheel, `Start Cura Raft.cmd`, `prepare_profiles.py` и `CuraRaft-install-state.json`. Рядом с `orca-slicer.exe` должна быть папка `CuraEngine-5.13.0` с движком и его DLL. Возьмите её из готового комплекта или соберите движок по инструкции ниже.
 
 ## Подготовить CuraEngine с режимом расчёта рафта
 
 Патч [cura-raft-plan.patch](patches/cura-raft-plan.patch) рассчитан на CuraEngine `5.13.0` из коммита `636f9608621fd1d6c1b75ad2a969de53beabfbc6`. Получите этот тег в отдельный рабочий каталог, сверьте SHA, проверьте патч командой `git apply --check` и примените его.
 
-Соберите CLI движка в режиме Release по инструкции UltiMaker. Для запуска из плагина достаточно сборки с отключёнными поддержкой Arcus и плагинами CuraEngine. Укажите путь к полученному `CuraEngine.exe` в параметрах плагина или подставьте его вместе с зависимыми DLL в локальную копию переносимого комплекта. Манифест из предыдущего раздела относится к официальному бинарному выпуску CuraEngine. [Сборка CuraEngine из исходников](https://github.com/Ultimaker/CuraEngine/wiki/Building-CuraEngine-From-Source)
+Соберите CLI движка в режиме Release по инструкции UltiMaker. Для запуска из плагина достаточно сборки с отключёнными поддержкой Arcus и плагинами CuraEngine. Укажите путь к полученному `CuraEngine.exe` в параметрах плагина или поместите его вместе с зависимыми DLL в переносимый комплект. Команда `CuraEngine.exe help` выводит строку `Cura_RaftPlan version 1`. [Сборка CuraEngine из исходников](https://github.com/Ultimaker/CuraEngine/wiki/Building-CuraEngine-From-Source)
 
 ## Запустить Python-генератор отдельно
 

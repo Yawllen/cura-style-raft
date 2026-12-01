@@ -3627,7 +3627,7 @@ index 00000000..4844eff5
 +}
 diff --git a/tests/slic3rutils/test_cura_raft_package.cpp b/tests/slic3rutils/test_cura_raft_package.cpp
 new file mode 100644
-index 00000000..4e45a104
+index 00000000..fcd994e2
 --- /dev/null
 +++ b/tests/slic3rutils/test_cura_raft_package.cpp
 @@ -0,0 +1,305 @@
@@ -3695,7 +3695,7 @@ index 00000000..4e45a104
 +    REQUIRE(installed);
 +    REQUIRE_FALSE(descriptor.plugin_key.empty());
 +    REQUIRE_FALSE(descriptor.plugin_root.empty());
-+    REQUIRE(descriptor.version == "0.1.0a7");
++    REQUIRE(descriptor.version == "0.1.0a8");
 +    CHECK(descriptor.plugin_key == "cura_style_raft_prototype");
 +
 +    manager.discover_plugins(false, true);
