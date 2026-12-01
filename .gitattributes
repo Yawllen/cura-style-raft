@@ -1,0 +1,3 @@
+resources/fdmprinter.def.json text eol=lf
+resources/fdmextruder.def.json text eol=lf
+patches/orca-raft-api.patch text eol=lf

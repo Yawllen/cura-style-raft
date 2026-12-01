@@ -10,7 +10,7 @@
 python -B .\tools\build_wheel.py --output-dir .\dist
 ```
 
-Результат — `dist/cura_style_raft_prototype-0.1.0a6-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
+Результат — `dist/cura_style_raft_prototype-0.1.0a7-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
 
 ## Собрать Orca с патчем
 

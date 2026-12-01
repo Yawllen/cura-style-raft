@@ -66,9 +66,12 @@ def _preflight(ctx):
             raise ValueError("Variable layer heights are unsupported")
         if abs(_number(obj.config_value("layer_height"), "layer_height") - layer) > 1e-5:
             raise ValueError("All print objects must use identical layer heights")
-        for key in ("enable_support", "raft_layers"):
-            if obj.config_value(key) not in ("0", None):
-                raise ValueError(f"{key} is unsupported")
+        if obj.config_value("raft_layers") not in ("0", None):
+            raise ValueError("raft_layers is unsupported")
+        if obj.config_value("enable_support") not in ("0", None) and not callable(
+            getattr(ctx, "raft_support_footprint", None)
+        ):
+            raise ValueError("enable_support requires an Orca build with external raft support")
         if obj.config_value("brim_type") != "no_brim":
             raise ValueError("Brim is unsupported; select no_brim")
         for key in ("support_filament", "support_interface_filament"):
@@ -107,7 +110,7 @@ def _write_stl(mesh, path, cancelled):
             output.write(struct.pack("<12fH", 0., 0., 0., *coords, 0))
 
 
-def _prepare(ctx, options):
+def _prepare(ctx, options, *, finalize=False):
     options = DEFAULT_CONFIG | options
     if type(options.get("enabled")) is not bool:
         raise ValueError("enabled must be a boolean")
@@ -135,6 +138,7 @@ def _prepare(ctx, options):
         config = reference_config(definition, machine, overrides)
     else:
         base = {"adhesion_type": "raft", "layer_height_0": first, "layer_height": layer,
+                "raft_margin": 1.5,
                 "support_enable": False, "magic_spiralize": False,
                 "adaptive_layer_height_enabled": False, "machine_center_is_zero": False,
                 "machine_shape": "rectangular", "machine_extruder_count": 1,
@@ -151,6 +155,13 @@ def _prepare(ctx, options):
         config = Config(resolved, {"preset": "CuraDefaults"})
     if ctx.cancelled():
         raise RuntimeError("Cura raft cancelled")
+    footprint = None
+    if finalize:
+        # Cura must intersect the footprint mesh on its first model layer.
+        height = config.settings["layer_height_0"] + config.settings["layer_height"]
+        footprint = ctx.raft_support_footprint(height)
+        if footprint.triangle_count() == 0:
+            return
     with tempfile.TemporaryDirectory(prefix="orca-cura-raft-", dir=orca.host.plugin.storage()) as temporary:
         folder = Path(temporary)
         stls = []
@@ -160,10 +171,17 @@ def _prepare(ctx, options):
             stl = folder / f"model-{index}.stl"
             _write_stl(obj.mesh(), stl, ctx.cancelled)
             stls.append(stl)
+        if footprint is not None:
+            stl = folder / "support-footprint.stl"
+            _write_stl(footprint, stl, ctx.cancelled)
+            stls.append(stl)
         plan = generate(stls, config, engine, definition, folder, folder / "plan.json", cancelled=ctx.cancelled)
         if ctx.cancelled():
             raise RuntimeError("Cura raft cancelled")
-        ctx.install_raft(plan)
+        if finalize:
+            ctx.finalize_raft(plan)
+        else:
+            ctx.install_raft(plan)
 
 
 class CuraRaft(orca.slicing.SlicingPipelineCapabilityBase):
@@ -180,14 +198,20 @@ class CuraRaft(orca.slicing.SlicingPipelineCapabilityBase):
         return config_html()
 
     def execute(self, ctx):
+        final_step = getattr(getattr(orca.slicing, "Step", None), "psFinalizeRaft", None)
+        if final_step is not None and ctx.step == final_step:
+            return self._run(ctx, finalize=True)
         return orca.ExecutionResult.success()
 
     def prepare_raft(self, ctx):
+        return self._run(ctx, finalize=False)
+
+    def _run(self, ctx, *, finalize):
         try:
             options = json.loads(self.get_config())
             if not isinstance(options, dict):
                 raise ValueError("Plugin configuration must be a JSON object")
-            _prepare(ctx, options)
+            _prepare(ctx, options, finalize=finalize)
             return orca.ExecutionResult.success()
         except PermissionError as exc:
             if "subprocess.Popen" in str(exc) and "audit permission required" in str(exc):

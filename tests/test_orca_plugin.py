@@ -105,8 +105,8 @@ class AdapterTests(unittest.TestCase):
         entry = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(entry)
         host = types.SimpleNamespace(PrintObject=type("PrintObject", (), {"mesh": lambda self: None}))
-        slicing = types.SimpleNamespace(Step=types.SimpleNamespace(psPrepareRaft=1),
-            SlicingPipelineContext=type("Context", (), {"external_raft_api": 2, "install_raft": lambda self, plan: None}))
+        slicing = types.SimpleNamespace(Step=types.SimpleNamespace(psPrepareRaft=1, psFinalizeRaft=2),
+            SlicingPipelineContext=type("Context", (), {"external_raft_api": 3, "install_raft": lambda self, plan: None}))
         with patch.object(orca, "host", host), patch.object(orca, "slicing", slicing), \
              patch.object(orca, "request_permissions", create=True) as permissions, \
              patch.object(orca, "register_capability") as register:
@@ -147,8 +147,8 @@ class AdapterTests(unittest.TestCase):
         spec.loader.exec_module(entry)
         with patch.object(orca, "host", types.SimpleNamespace(PrintObject=object), create=True), \
              patch.object(orca, "slicing", types.SimpleNamespace(
-                 Step=types.SimpleNamespace(psPrepareRaft=1),
-                 SlicingPipelineContext=type("Context", (), {"external_raft_api": 2, "install_raft": lambda self, plan: None}))):
+                 Step=types.SimpleNamespace(psPrepareRaft=1, psFinalizeRaft=2),
+                 SlicingPipelineContext=type("Context", (), {"external_raft_api": 3, "install_raft": lambda self, plan: None}))):
             with self.assertRaisesRegex(RuntimeError, "matching OrcaSlicer Cura Raft build"):
                 entry.CuraRaftPackage().register_capabilities()
 
