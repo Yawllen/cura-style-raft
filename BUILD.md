@@ -12,6 +12,29 @@ python -B .\tools\build_wheel.py --output-dir .\dist
 
 Результат — `dist/cura_style_raft_prototype-0.1.0a7-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
 
+## Упаковать следующий Windows-релиз из готовых бинарников
+
+Используйте [`tools/Repack-Windows.py`](tools/Repack-Windows.py), если версии и код OrcaSlicer и CuraEngine остались прежними, а обновились, например, Python-плагин, загрузчик или документация. Скрипту нужны Python 3.12 или новее, Git и официальный Windows x64 ZIP предыдущего выпуска с `WINDOWS_BINARY_PROVENANCE.json` внутри. Первый подходящий выпуск — [`v0.1.0a8`](https://github.com/Yawllen/cura-style-raft/releases/tag/v0.1.0a8).
+
+1. Скачайте Windows x64 ZIP и `SHA256SUMS.txt` из одного выпуска. Если его тега нет в локальном репозитории, получите его командой `git fetch origin tag v0.1.0a8`, подставив нужный тег.
+2. В рабочей копии нового релиза обновите версию в `tools/build_wheel.py`, метаданных `cura_raft_plugin.py` и `CuraRaft-install-state.json`. В `Start Cura Raft.cmd` укажите новый wheel и каталог профиля. Обновите `README.md`, `PLUGIN_INSTALL.md` и `NOTICE.md` под новый выпуск.
+3. Из корня рабочей копии выполните в PowerShell. В примере исходный выпуск — `a8`, следующий — `a9`.
+
+   ```powershell
+   $previous = 'G:\Releases\cura-style-raft\a8'
+   $output = 'G:\Releases\cura-style-raft\a9'
+   python -B .\tools\Repack-Windows.py --repo . `
+     --seed (Join-Path $previous 'OrcaSlicer-CuraRaft-2.5.3-0.1.0a8-Windows-x64.zip') `
+     --checksums (Join-Path $previous 'SHA256SUMS.txt') `
+     --out $output
+   ```
+
+Скрипт сверяет SHA-256 исходного ZIP, коммиты из `VERSIONS.json` и патчи. Для патча OrcaSlicer он допускает изменения в `tests/`. При изменении базового коммита, патча CuraEngine или части патча OrcaSlicer за пределами `tests/` соберите соответствующий компонент заново по разделам ниже. Пересборка также нужна, если для выпуска требуется изменить зависимости, параметры нативной сборки или другие файлы приложения, унаследованные из исходного ZIP.
+
+В новом или пустом каталоге `--out` появятся Windows ZIP, отдельный wheel, `WINDOWS_BINARY_PROVENANCE.json` и `WINDOWS-SHA256SUMS.txt` с хешами ZIP и wheel. Добавьте сгенерированный манифест в исходники нового выпуска. Подготовьте архивы исходников и общий `SHA256SUMS.txt` со всеми файлами релиза отдельно.
+
+Перед публикацией распакуйте новый ZIP и запустите `Start Cura Raft.cmd`. Проверьте, что команда `.\CuraEngine-5.13.0\CuraEngine.exe help` из распакованного каталога выводит `Cura_RaftPlan version 1`. Нарежьте модель с плагином и убедитесь, что рафт появился в предпросмотре как **Support** и вошёл в экспортированный G-code.
+
 ## Собрать Orca с патчем
 
 Из корня этого репозитория получите исходники и проверьте базовый коммит. Используйте отдельный короткий путь для Orca. При длинном пути MSVC может не открыть заголовки зависимостей, даже если Git успешно получил их.
