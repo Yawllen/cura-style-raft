@@ -39,11 +39,12 @@ def sample():
 
 
 class ParserTests(unittest.TestCase):
-    def parse(self, text):
+    def parse(self, text, *, include_diagnostics=True, raft_only=False):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.gcode'
             path.write_text(text, encoding='utf-8')
-            return extract_gcode(path, Config(settings()))
+            return extract_gcode(path, Config(settings()), include_diagnostics=include_diagnostics,
+                                  raft_only=raft_only)
 
     def test_schedule_preserves_transition(self):
         c = Config(settings())
@@ -63,6 +64,38 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(len(layer['paths']), 1)
             self.assertAlmostEqual(layer['paths'][0]['mm3_per_mm'], area)
         self.assertEqual(sum(1 for m in plan['source_stream'] if m['volume_mm3'] > 0), 8)
+
+    def test_lean_plan_matches_full_validation_without_diagnostics(self):
+        full = self.parse(sample())
+        lean = self.parse(sample(), include_diagnostics=False)
+        for key in ('source_stream', 'model_layers', 'measurements'):
+            self.assertIn(key, full)
+            self.assertNotIn(key, lean)
+        self.assertEqual(lean, {key: value for key, value in full.items()
+                                if key not in ('source_stream', 'model_layers', 'measurements')})
+
+        incomplete_plans = (';LAYER_COUNT:3\n' + sample().split(';LAYER:1')[0],
+                            sample().split(';LAYER:1')[0] + ';LAYER:3\n')
+        for incomplete in incomplete_plans:
+            for include_diagnostics in (True, False):
+                with self.subTest(include_diagnostics=include_diagnostics, incomplete=incomplete):
+                    with self.assertRaisesRegex(ValueError, 'initial model layers'):
+                        self.parse(incomplete, include_diagnostics=include_diagnostics)
+
+    def test_raft_only_partial_plan_requires_header_and_rejects_model_tags(self):
+        partial = ';CURA_RAFT_PLAN:1\n' + sample().split(';LAYER:0')[0]
+        plan = self.parse(partial, include_diagnostics=False, raft_only=True)
+        self.assertEqual(len(plan['layers']), 5)
+        self.assertTrue(all(layer['paths'] for layer in plan['layers']))
+        self.assertFalse({'source_stream', 'model_layers', 'measurements'} & plan.keys())
+
+        for text, message in ((partial.replace(';CURA_RAFT_PLAN:1', ';CURA_RAFT_PLAN:2', 1),
+                               'raft-only plan header'),
+                              (partial + ';LAYER:0\n', 'model layer in raft-only plan')):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.parse(text, include_diagnostics=False, raft_only=True)
+        with self.assertRaisesRegex(ValueError, 'cannot include diagnostics'):
+            self.parse(partial, raft_only=True)
 
     def test_relative_modes(self):
         text = sample().replace('G1 X12 E1 F900', 'G91\nM83\nG1 X1 E1 F900\nG90\nM82')
@@ -146,6 +179,77 @@ class ParserTests(unittest.TestCase):
                              cancelled=lambda: len(calls) == 2)
             self.assertEqual(len(calls), 2)
             self.assertEqual(output.read_text(), 'old plan')
+
+    def test_raft_only_mode_reuses_verified_inputs_until_their_identity_changes(self):
+        config = Config(settings())
+        partial = ';CURA_RAFT_PLAN:1\n' + sample().split(';LAYER:0', 1)[0]
+        commands = []
+
+        def run(command, cwd, cancelled):
+            commands.append(command)
+            if len(command) == 1:
+                return 0, 'Cura_SteamEngine version 5.13.0\nCura_RaftPlan version 1'
+            self.assertIn('--raft-plan', command)
+            Path(command[-1]).write_text(partial, encoding='utf-8')
+            return 0, ''
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            engine, definition, model, supports = (folder / name for name in
+                                                   ('engine.exe', 'definition.json', 'model.stl', 'supports.stl'))
+            for path in (engine, definition, model, supports):
+                path.write_bytes(b'original')
+            with patch('cura_style_raft.raft_engine._run', side_effect=run), \
+                 patch('cura_style_raft.raft_engine._validate_stl') as validate, \
+                 patch('cura_style_raft.raft_engine.check_resolved'):
+                plan = generate([model], config, engine, definition, folder, None,
+                                include_diagnostics=False, reuse_verified_inputs=True)
+                final = generate([model, supports], config, engine, definition, folder, None,
+                                 include_diagnostics=False, reuse_verified_inputs=True)
+                engine.write_bytes(b'replacement executable')
+                model.write_bytes(b'replacement geometry')
+                generate([model, supports], config, engine, definition, folder, None,
+                         include_diagnostics=False, reuse_verified_inputs=True)
+
+            self.assertEqual([call.args[0] for call in validate.call_args_list], [model, supports, model])
+            self.assertEqual([len(cmd) == 1 for cmd in commands], [True, False, False, True, False])
+            self.assertEqual(plan['layers'], final['layers'])
+            self.assertNotIn('source_stream', final)
+            self.assertEqual(final['provenance']['inputs'], ['model.stl', 'supports.stl'])
+
+    def test_raft_only_fallback_requires_the_explicit_refusal(self):
+        config = Config(settings())
+        for code, log, fallback in ((42, 'CURA_RAFT_PLAN_UNSUPPORTED: profile', True),
+                                    (42, 'unexpected failure', False),
+                                    (1, 'CURA_RAFT_PLAN_UNSUPPORTED: profile', False)):
+            with self.subTest(code=code, log=log), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                engine, definition, model = (folder / name for name in
+                                             ('engine.exe', 'definition.json', 'model.stl'))
+                for path in (engine, definition, model):
+                    path.write_bytes(b'fixture')
+                commands = []
+
+                def run(command, cwd, cancelled):
+                    commands.append(command)
+                    if len(command) == 1:
+                        return 0, 'Cura_SteamEngine version 5.13.0\nCura_RaftPlan version 1'
+                    if '--raft-plan' in command:
+                        return code, log
+                    Path(command[-1]).write_text(sample(), encoding='utf-8')
+                    return 0, ''
+
+                with patch('cura_style_raft.raft_engine._run', side_effect=run), \
+                     patch('cura_style_raft.raft_engine._validate_stl'), \
+                     patch('cura_style_raft.raft_engine.check_resolved'):
+                    if fallback:
+                        plan = generate([model], config, engine, definition, folder, None, include_diagnostics=False)
+                        self.assertEqual(len(plan['layers']), 5)
+                        self.assertNotIn('source_stream', plan)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'CuraEngine'):
+                            generate([model], config, engine, definition, folder, None, include_diagnostics=False)
+                self.assertEqual(len(commands), 3 if fallback else 2)
 
     def test_wait_failure_reaps_child_and_cleans_up_temporary_files(self):
         children = []

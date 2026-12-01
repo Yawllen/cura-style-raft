@@ -1,4 +1,5 @@
 """OrcaSlicer adapter for the explicitly patched external-raft API."""
+from contextlib import nullcontext
 import json
 import math
 from pathlib import Path
@@ -162,22 +163,36 @@ def _prepare(ctx, options, *, finalize=False):
         footprint = ctx.raft_support_footprint(height)
         if footprint.triangle_count() == 0:
             return
-    with tempfile.TemporaryDirectory(prefix="orca-cura-raft-", dir=orca.host.plugin.storage()) as temporary:
+    workspace = getattr(ctx, "raft_workspace", None)
+    native_export = callable(workspace)
+    directory = (nullcontext(workspace()) if native_export else
+                 tempfile.TemporaryDirectory(prefix="orca-cura-raft-", dir=orca.host.plugin.storage()))
+    with directory as temporary:
         folder = Path(temporary)
         stls = []
         for index, obj in enumerate(objects):
             if ctx.cancelled():
                 raise RuntimeError("Cura raft cancelled")
             stl = folder / f"model-{index}.stl"
-            _write_stl(obj.mesh(), stl, ctx.cancelled)
+            if native_export:
+                # The host owns this directory for exactly one Print::process invocation.
+                if not stl.is_file():
+                    stl.write_bytes(obj.raft_mesh_stl())
+            else:
+                _write_stl(obj.mesh(), stl, ctx.cancelled)
             stls.append(stl)
         if footprint is not None:
             stl = folder / "support-footprint.stl"
-            _write_stl(footprint, stl, ctx.cancelled)
+            if native_export:
+                stl.write_bytes(ctx.raft_stl(footprint))
+            else:
+                _write_stl(footprint, stl, ctx.cancelled)
             stls.append(stl)
-        plan = generate(stls, config, engine, definition, folder, folder / "plan.json", cancelled=ctx.cancelled)
+        plan = generate(stls, config, engine, definition, folder, None, cancelled=ctx.cancelled,
+                        include_diagnostics=False, reuse_verified_inputs=native_export)
         if ctx.cancelled():
             raise RuntimeError("Cura raft cancelled")
+        plan = {key: plan[key] for key in ("schema", "schedule", "layers", "provenance")}
         if finalize:
             ctx.finalize_raft(plan)
         else:

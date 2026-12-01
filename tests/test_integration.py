@@ -5,8 +5,10 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from cura_style_raft import Config, generate, reference_config
+from cura_style_raft.raft_engine import _run
 
 
 def box(x0, y0, x1, y1, height=2):
@@ -78,6 +80,46 @@ class EngineTests(unittest.TestCase):
                                             (filament_area * 0.00001 + expected * math.sqrt(2) * 0.001)
                                             / math.dist(*p['points']) + 1e-6 for p in long_paths),
                                         f'{name}: no {kind} segment matches configured volume per mm')
+
+    @unittest.skipUnless(os.environ.get('CURA_RAFT_PLAN_INTEGRATION') == '1', 'requires the patched CuraEngine')
+    def test_raft_plan_matches_full_slice_including_support_footprint(self):
+        examples = Path(__file__).resolve().parents[1] / 'examples'
+        config = Config(json.loads((examples / 'resolved-settings.json').read_text(encoding='utf-8')))
+        engine = os.environ['CURA_RAFT_ENGINE']
+        definition = os.environ['CURA_RAFT_DEFINITION']
+        raft_only_runs = []
+
+        def run_one_thread(command, cwd, cancelled):
+            cmd = [*command[:2], '-m1', *command[2:]] if len(command) > 1 else command
+            result = _run(cmd, cwd, cancelled)
+            if '--raft-plan' in command:
+                raft_only_runs.append(result[0])
+            return result
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch('cura_style_raft.raft_engine._run', side_effect=run_one_thread):
+            footprint = Path(tmp) / 'support-footprint.stl'
+            stl(footprint, [(68, 38, 72, 44, .35)])
+            for name, support in (('rectangle', False), ('ring', False), ('one_layer', False),
+                                  ('rectangle', True)):
+                with self.subTest(model=name, support_footprint=support):
+                    meshes = [examples / f'{name}.stl']
+                    if support:
+                        meshes.append(footprint)
+                    baseline = generate(meshes, config, engine, definition, tmp, None)
+                    raft_only_runs.clear()
+                    plan = generate(meshes, config, engine, definition, tmp, None, include_diagnostics=False)
+                    self.assertEqual(raft_only_runs, [0], 'case must exercise the native raft-only output')
+                    self.assertEqual(baseline['schedule'], plan['schedule'])
+                    self.assertEqual(len(baseline['layers']), len(plan['layers']))
+                    for expected, actual in zip(baseline['layers'], plan['layers']):
+                        self.assertEqual(len(expected['paths']), len(actual['paths']))
+                        self.assertEqual({k: v for k, v in expected.items() if k != 'paths'},
+                                         {k: v for k, v in actual.items() if k != 'paths'})
+                        for want, got in zip(expected['paths'], actual['paths']):
+                            self.assertEqual(want['points'], got['points'])
+                            for key in ('width', 'mm3_per_mm', 'speed_mm_s'):
+                                self.assertAlmostEqual(want[key], got[key], places=6)
 
 
 if __name__ == '__main__':

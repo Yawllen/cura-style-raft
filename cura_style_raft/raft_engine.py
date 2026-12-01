@@ -13,6 +13,13 @@ from .cura_compat import check_resolved
 from .validation.gcode import extract_gcode
 
 
+_STL_LIMIT_SETTINGS = (
+    'machine_width', 'machine_depth', 'machine_height', 'raft_base_thickness',
+    'raft_interface_layers', 'raft_interface_thickness', 'raft_surface_layers',
+    'raft_surface_thickness', 'raft_airgap', 'layer_height_0', 'layer_height',
+)
+
+
 def _engine_error(code, log):
     errors = [line.strip() for line in log.splitlines()
               if re.search(r"\[(error|critical)\]|^Error:", line, re.IGNORECASE)]
@@ -108,30 +115,71 @@ def _run(command, cwd, cancelled):
         return process.returncode, log.read().decode('utf-8', errors='replace')
 
 
-def generate(stl_paths, config, engine_path, definition_path, work_dir, output_path, cancelled=None, source_gcode_path=None):
+def _file_stamp(path):
+    stat = path.stat()
+    return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
+
+
+def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse):
+    cache_path = work / '.cura-raft-verified.json' if reuse else None
+    cached = {}
+    if cache_path is not None:
+        try:
+            data = json.loads(cache_path.read_text(encoding='utf-8'))
+            if isinstance(data, dict):
+                cached = data
+        except (FileNotFoundError, ValueError):
+            pass
+
+    limits = [settings[key] for key in _STL_LIMIT_SETTINGS]
+    cached_models = cached.get('models') if cached.get('limits') == limits else None
+    verified_models = {}
+    for model in models:
+        if cancelled and cancelled():
+            raise RuntimeError('CuraEngine generation cancelled')
+        stamp = _file_stamp(model)
+        if model.suffix.lower() != '.stl' or not model.is_file() or not (0 < stamp[2] <= 512 * 1024 * 1024):
+            raise ValueError(f'invalid STL: {model}')
+        if not isinstance(cached_models, dict) or cached_models.get(str(model)) != stamp:
+            _validate_stl(model, settings, cancelled)
+        verified_models[str(model)] = stamp
+
+    check_resolved(definition, settings)
+    identity = [str(engine), *_file_stamp(engine)]
+    supports_raft_plan = cached.get('raft_plan')
+    if cached.get('engine') != identity or type(supports_raft_plan) is not bool:
+        _, banner = _run([str(engine)], str(work), cancelled)
+        if not re.search(r'Cura_SteamEngine version 5\.13\.0(?:\b|$)', banner):
+            raise ValueError('engine does not identify itself as CuraEngine 5.13.0')
+        if _file_stamp(engine) != identity[1:]:
+            raise RuntimeError('CuraEngine changed during version verification')
+        supports_raft_plan = any(line.strip() == 'Cura_RaftPlan version 1' for line in banner.splitlines())
+    if cache_path is not None:
+        cache_path.write_text(json.dumps({'limits': limits, 'models': verified_models, 'engine': identity,
+                                          'raft_plan': supports_raft_plan}), encoding='utf-8')
+    return supports_raft_plan
+
+
+def generate(stl_paths, config, engine_path, definition_path, work_dir, output_path, cancelled=None,
+             source_gcode_path=None, *, include_diagnostics=True, reuse_verified_inputs=False):
     engine = Path(engine_path).resolve(strict=True)
     definition = Path(definition_path).resolve(strict=True)
     work = Path(work_dir).resolve(strict=True)
-    output = Path(output_path).resolve()
+    output = Path(output_path).resolve() if output_path is not None else None
     source_output = Path(source_gcode_path).resolve() if source_gcode_path is not None else None
     models = [Path(path).resolve(strict=True) for path in stl_paths]
     if not models or not work.is_dir() or not engine.is_file() or not definition.is_file():
         raise ValueError('invalid engine, definition, work directory or models')
-    if output in models or output in (engine, definition):
+    if output is not None and (output in models or output in (engine, definition)):
         raise ValueError('output must not overwrite an input')
-    if output.suffix.lower() != '.json':
+    if output is not None and output.suffix.lower() != '.json':
         raise ValueError('output must be a JSON file')
     if source_output and (source_output in models or source_output in (engine, definition, output)
                           or source_output.suffix.lower() != '.gcode'):
         raise ValueError('diagnostic G-code must be a separate .gcode file')
-    for model in models:
-        if model.suffix.lower() != '.stl' or not model.is_file() or not (0 < model.stat().st_size <= 512 * 1024 * 1024):
-            raise ValueError(f'invalid STL: {model}')
-        _validate_stl(model, config.settings, cancelled)
-    check_resolved(definition, config.settings)
-    result, banner = _run([str(engine)], str(work), cancelled)
-    if not re.search(r'Cura_SteamEngine version 5\.13\.0(?:\b|$)', banner):
-        raise ValueError('engine does not identify itself as CuraEngine 5.13.0')
+    supports_raft_plan = _verify_inputs(models, config.settings, engine, definition, work,
+                                        cancelled, reuse_verified_inputs)
+    raft_only = supports_raft_plan and not include_diagnostics and source_output is None
     with tempfile.TemporaryDirectory(prefix='cura-raft-', dir=work) as tmp:
         gcode = Path(tmp) / 'source.gcode'
         settings = dict(config.settings)
@@ -153,27 +201,37 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                         '-s', f"mesh_position_x={settings['mesh_position_x']}",
                         '-s', f"mesh_position_y={settings['mesh_position_y']}", '-s', 'mesh_position_z=0'])
         cmd.extend(['-o', str(gcode)])
-        code, log = _run(cmd, str(work), cancelled)
+        if raft_only:
+            code, log = _run([*cmd[:2], '--raft-plan', *cmd[2:]], str(work), cancelled)
+            if code == 42 and any('CURA_RAFT_PLAN_UNSUPPORTED: ' in line for line in log.splitlines()):
+                gcode.unlink(missing_ok=True)
+                raft_only = False
+                code, log = _run(cmd, str(work), cancelled)
+        else:
+            code, log = _run(cmd, str(work), cancelled)
         if code or not gcode.is_file() or not (0 < gcode.stat().st_size <= 1024 * 1024 * 1024):
             raise RuntimeError(_engine_error(code, log))
         if cancelled and cancelled():
             raise RuntimeError('CuraEngine generation cancelled')
-        plan = extract_gcode(gcode, config, cancelled)
+        plan = extract_gcode(gcode, config, cancelled, include_diagnostics=include_diagnostics,
+                             raft_only=raft_only)
         plan['provenance']['inputs'] = [p.name for p in models]
         plan['provenance']['filament_diameter_mm'] = settings['material_diameter']
         plan['provenance']['settings_sha256'] = hashlib.sha256(resolved_bytes).hexdigest()
         if config.provenance:
             plan['provenance']['profile'] = config.provenance
-        output.parent.mkdir(parents=True, exist_ok=True)
+        if output is not None:
+            output.parent.mkdir(parents=True, exist_ok=True)
         temp_name = source_temp = None
         try:
-            with tempfile.NamedTemporaryFile(mode='w', prefix='.cura-raft-', suffix='.json',
-                                             dir=output.parent, encoding='utf-8', newline='\n',
-                                             delete=False) as target:
-                temp_name = target.name
-                json.dump(plan, target, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
-                target.flush()
-                os.fsync(target.fileno())
+            if output is not None:
+                with tempfile.NamedTemporaryFile(mode='w', prefix='.cura-raft-', suffix='.json',
+                                                 dir=output.parent, encoding='utf-8', newline='\n',
+                                                 delete=False) as target:
+                    temp_name = target.name
+                    json.dump(plan, target, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+                    target.flush()
+                    os.fsync(target.fileno())
             if source_output:
                 source_output.parent.mkdir(parents=True, exist_ok=True)
                 with tempfile.NamedTemporaryFile(prefix='.cura-raft-', suffix='.gcode',
@@ -193,7 +251,8 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                 raise RuntimeError('CuraEngine generation cancelled')
             if source_output:
                 os.replace(source_temp, source_output)
-            os.replace(temp_name, output)
+            if output is not None:
+                os.replace(temp_name, output)
         finally:
             if temp_name and os.path.exists(temp_name):
                 os.unlink(temp_name)

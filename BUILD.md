@@ -14,14 +14,14 @@ python -B .\tools\build_wheel.py --output-dir .\dist
 
 ## Собрать Orca с патчем
 
-Из корня этого репозитория получите исходники и проверьте базовый коммит.
+Из корня этого репозитория получите исходники и проверьте базовый коммит. Используйте отдельный короткий путь для Orca. При длинном пути MSVC может не открыть заголовки зависимостей, даже если Git успешно получил их.
 
 ```powershell
 $root = (Get-Location).Path
-$orca = Join-Path $root 'work/orca-2.5.3'
+$orca = 'C:\orca-src\orca-2.5.3'
 $patch = Join-Path $root 'patches/orca-raft-api.patch'
-New-Item -ItemType Directory -Path (Join-Path $root 'work') -Force | Out-Null
-git clone --depth 1 --branch v2.5.3 https://github.com/OrcaSlicer/OrcaSlicer.git $orca
+New-Item -ItemType Directory -Path (Split-Path -Parent $orca) -Force | Out-Null
+git -c core.longpaths=true clone --depth 1 --branch v2.5.3 https://github.com/OrcaSlicer/OrcaSlicer.git $orca
 if ($LASTEXITCODE -ne 0) { throw 'Не удалось получить исходники OrcaSlicer' }
 if ((git -C $orca rev-parse HEAD) -ne '40c05129f566f3aef354ef4f9a6b3761fc678365') {
     throw 'Неожиданный коммит OrcaSlicer'
@@ -46,6 +46,12 @@ try {
 
 Штатный скрипт складывает приложение в `build/OrcaSlicer` внутри исходников Orca. Для переносимого комплекта поместите туда wheel, `Start Cura Raft.cmd`, `prepare_profiles.py` и `CuraRaft-install-state.json`. Рядом с `orca-slicer.exe` должна быть папка `CuraEngine-5.13.0` с движком и его DLL. Возьмите её из готового комплекта или проверьте свои файлы по [манифесту CuraEngine](CURA_BINARY_PROVENANCE.json).
 
+## Подготовить CuraEngine с режимом расчёта рафта
+
+Патч [cura-raft-plan.patch](patches/cura-raft-plan.patch) рассчитан на CuraEngine `5.13.0` из коммита `636f9608621fd1d6c1b75ad2a969de53beabfbc6`. Получите этот тег в отдельный рабочий каталог, сверьте SHA, проверьте патч командой `git apply --check` и примените его.
+
+Соберите CLI движка в режиме Release по инструкции UltiMaker. Для запуска из плагина достаточно сборки с отключёнными поддержкой Arcus и плагинами CuraEngine. Укажите путь к полученному `CuraEngine.exe` в параметрах плагина или подставьте его вместе с зависимыми DLL в локальную копию переносимого комплекта. Манифест из предыдущего раздела относится к официальному бинарному выпуску CuraEngine. [Сборка CuraEngine из исходников](https://github.com/Ultimaker/CuraEngine/wiki/Building-CuraEngine-From-Source)
+
 ## Запустить Python-генератор отдельно
 
 Укажите путь к CuraEngine 5.13.0. Команда создаёт JSON-план на синтетическом профиле из `examples/machine.json`.
@@ -65,3 +71,5 @@ python -B -m unittest discover -s tests -p test_orca_plugin.py
 ```
 
 Для проверки с реальным CuraEngine задайте `CURA_RAFT_INTEGRATION=1`, `CURA_RAFT_ENGINE` и `CURA_RAFT_DEFINITION`, затем запустите `python -B -m unittest discover -s tests -p test_integration.py`. Подтверждённые результаты готовой сборки приведены в [COMPARISON.md](COMPARISON.md).
+
+Для проверки ускоренного режима дополнительно задайте `CURA_RAFT_PLAN_INTEGRATION=1` и укажите в `CURA_RAFT_ENGINE` собранный движок с патчем. Тест сравнивает расписание, координаты, экструзию и скорость полного и сокращённого режимов. Один сценарий добавляет STL основания поддержек.

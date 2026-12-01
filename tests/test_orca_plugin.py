@@ -157,12 +157,17 @@ class AdapterTests(unittest.TestCase):
         def fake_config(definition, machine, overrides):
             observed["machine"] = machine
             return object()
-        def fake_generate(paths, config, engine, definition, work, output, cancelled):
+        def fake_generate(paths, config, engine, definition, work, output, cancelled, *,
+                          include_diagnostics, reuse_verified_inputs):
             self.assertEqual(work.parent, self.storage)
             self.assertTrue(work.is_dir())
+            self.assertIsNone(output)
+            self.assertFalse(include_diagnostics)
+            self.assertFalse(reuse_verified_inputs)
             data = paths[0].read_bytes()
             observed["triangle"] = struct.unpack("<12fH", data[84:])
-            return {"plan": 1}
+            return {"schema": "cura-raft/v1", "schedule": {}, "layers": [], "provenance": {},
+                    "source_stream": ["diagnostic"]}
         with patch.object(plugin, "reference_config", side_effect=fake_config), \
              patch.object(plugin, "generate", side_effect=fake_generate):
             plugin._prepare(self.ctx, dict(self.options, work_dir="obsolete-invalid-path"))
@@ -172,7 +177,8 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(observed["machine"], {"machine_width": 220., "machine_depth": 220.,
             "machine_height": 250., "machine_nozzle_size": .4, "material_diameter": 1.75})
         self.assertEqual(observed["triangle"][3:12], (12., 13., 0., 14., 13., 0., 12., 15., 2.))
-        self.assertEqual(self.ctx.installed, [{"plan": 1}])
+        self.assertEqual(self.ctx.installed, [{"schema": "cura-raft/v1", "schedule": {},
+                                               "layers": [], "provenance": {}}])
 
     def test_temporary_storage_is_cleaned_after_failure(self):
         with patch.object(plugin, "reference_config", return_value=object()), \
@@ -188,9 +194,10 @@ class AdapterTests(unittest.TestCase):
         self.ctx.objects = [Object(shared_model, Mesh(copies=2)),
                             Object(shared_model, Mesh(offset=20))]
         observed = {}
-        def fake_generate(paths, config, engine, definition, work, output, cancelled):
+        def fake_generate(paths, config, engine, definition, work, output, cancelled, **kwargs):
             observed["stls"] = [path.read_bytes() for path in paths]
-            return {"plan": 2}
+            return {"schema": "cura-raft/v1", "schedule": {}, "layers": [], "provenance": {},
+                    "source_stream": ["diagnostic"]}
         with patch.object(plugin, "reference_config", return_value=object()), \
              patch.object(plugin, "generate", side_effect=fake_generate) as generate:
             plugin._prepare(self.ctx, self.options)
@@ -199,7 +206,41 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<12fH", observed["stls"][0], 84)[3:6], (12., 13., 0.))
         self.assertEqual(struct.unpack_from("<12fH", observed["stls"][0], 134)[3:6], (15., 13., 0.))
         self.assertEqual(struct.unpack_from("<12fH", observed["stls"][1], 84)[3:6], (32., 13., 0.))
-        self.assertEqual(self.ctx.installed, [{"plan": 2}])
+        self.assertEqual(self.ctx.installed, [{"schema": "cura-raft/v1", "schedule": {},
+                                               "layers": [], "provenance": {}}])
+
+    def test_native_workspace_reuses_model_only_within_one_slicing_operation(self):
+        first = self.storage / "operation-1"
+        second = self.storage / "operation-2"
+        first.mkdir()
+        second.mkdir()
+        self.ctx.raft_workspace = unittest.mock.Mock(side_effect=[str(first), str(first), str(second)])
+        self.ctx.obj.raft_mesh_stl = unittest.mock.Mock(side_effect=[b"original model", b"new model"])
+        self.ctx.raft_stl = unittest.mock.Mock(side_effect=[b"first supports", b"second supports"])
+        self.ctx.raft_support_footprint = unittest.mock.Mock(return_value=Mesh())
+        self.ctx.finalize_raft = unittest.mock.Mock()
+        config = types.SimpleNamespace(settings={"layer_height_0": .2, "layer_height": .15})
+        plan = {"schema": "cura-raft/v1", "schedule": {}, "layers": [], "provenance": {}}
+        inputs = []
+
+        def fake_generate(paths, config, engine, definition, work, output, **kwargs):
+            self.assertTrue(kwargs["reuse_verified_inputs"])
+            self.assertFalse(kwargs["include_diagnostics"])
+            inputs.append((work, [path.read_bytes() for path in paths]))
+            return plan
+
+        with patch.object(plugin, "reference_config", return_value=config), \
+             patch.object(plugin, "generate", side_effect=fake_generate):
+            plugin._prepare(self.ctx, self.options)
+            plugin._prepare(self.ctx, self.options, finalize=True)
+            plugin._prepare(self.ctx, self.options, finalize=True)
+
+        self.assertEqual(inputs, [(first, [b"original model"]),
+                                  (first, [b"original model", b"first supports"]),
+                                  (second, [b"new model", b"second supports"])])
+        self.assertEqual(self.ctx.installed, [plan])
+        self.assertEqual(self.ctx.finalize_raft.call_count, 2)
+        self.storage_api.assert_not_called()
 
     def test_different_print_object_layer_heights_fail_before_backend(self):
         second = Object()
