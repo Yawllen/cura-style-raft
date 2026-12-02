@@ -30,7 +30,7 @@ def _engine_error(code, log):
     return f"CuraEngine did not produce a usable raft (exit code {code})"
 
 
-def _validate_stl(path, settings, cancelled=None):
+def _validate_stl(path, settings, cancelled=None, *, check_model_bounds=True):
     bounds = (settings['machine_width'], settings['machine_depth'], settings['machine_height'])
     count = 0
     min_z = float('inf')
@@ -38,11 +38,14 @@ def _validate_stl(path, settings, cancelled=None):
 
     def vertex(point):
         nonlocal count, min_z, max_z
-        if any(not math.isfinite(v) or v < 0 or v > bounds[i] for i, v in enumerate(point)):
-            raise ValueError(f'STL vertex outside printer limits: {path}')
         count += 1
-        min_z = min(min_z, point[2])
-        max_z = max(max_z, point[2])
+        if not all(math.isfinite(v) for v in point):
+            raise ValueError(f'non-finite STL vertex: {path}')
+        if check_model_bounds:
+            if any(not 0 <= v <= bounds[i] for i, v in enumerate(point)):
+                raise ValueError(f'STL vertex outside printer limits: {path}')
+            min_z = min(min_z, point[2])
+            max_z = max(max_z, point[2])
 
     with path.open('rb') as source:
         header = source.read(84)
@@ -69,6 +72,8 @@ def _validate_stl(path, settings, cancelled=None):
                         raise ValueError(f'invalid STL vertex: {path}') from exc
     if count < 3 or count % 3:
         raise ValueError(f'invalid or empty STL: {path}')
+    if not check_model_bounds:
+        return
     if min_z > 0.001:
         raise ValueError(f'STL does not start on the bed: {path}')
     clearance = (settings['raft_base_thickness']
@@ -120,7 +125,7 @@ def _file_stamp(path):
     return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
 
 
-def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse):
+def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse, *, check_model_bounds):
     cache_path = work / '.cura-raft-verified.json' if reuse else None
     cached = {}
     if cache_path is not None:
@@ -131,17 +136,17 @@ def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse)
         except (FileNotFoundError, ValueError):
             pass
 
-    limits = [settings[key] for key in _STL_LIMIT_SETTINGS]
+    limits = [settings[key] for key in _STL_LIMIT_SETTINGS] if check_model_bounds else []
     cached_models = cached.get('models') if cached.get('limits') == limits else None
     verified_models = {}
     for model in models:
         if cancelled and cancelled():
             raise RuntimeError('CuraEngine generation cancelled')
         stamp = _file_stamp(model)
-        if model.suffix.lower() != '.stl' or not model.is_file() or not (0 < stamp[2] <= 512 * 1024 * 1024):
+        if model.suffix.lower() != '.stl' or not model.is_file() or stamp[2] <= 0:
             raise ValueError(f'invalid STL: {model}')
         if not isinstance(cached_models, dict) or cached_models.get(str(model)) != stamp:
-            _validate_stl(model, settings, cancelled)
+            _validate_stl(model, settings, cancelled, check_model_bounds=check_model_bounds)
         verified_models[str(model)] = stamp
 
     check_resolved(definition, settings)
@@ -161,7 +166,8 @@ def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse)
 
 
 def generate(stl_paths, config, engine_path, definition_path, work_dir, output_path, cancelled=None,
-             source_gcode_path=None, *, include_diagnostics=True, reuse_verified_inputs=False):
+             source_gcode_path=None, *, include_diagnostics=True, reuse_verified_inputs=False,
+             check_model_bounds=True):
     engine = Path(engine_path).resolve(strict=True)
     definition = Path(definition_path).resolve(strict=True)
     work = Path(work_dir).resolve(strict=True)
@@ -178,7 +184,7 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                           or source_output.suffix.lower() != '.gcode'):
         raise ValueError('diagnostic G-code must be a separate .gcode file')
     supports_raft_plan = _verify_inputs(models, config.settings, engine, definition, work,
-                                        cancelled, reuse_verified_inputs)
+                                        cancelled, reuse_verified_inputs, check_model_bounds=check_model_bounds)
     raft_only = supports_raft_plan and not include_diagnostics and source_output is None
     with tempfile.TemporaryDirectory(prefix='cura-raft-', dir=work) as tmp:
         gcode = Path(tmp) / 'source.gcode'

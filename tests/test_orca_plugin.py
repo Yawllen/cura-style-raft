@@ -158,12 +158,13 @@ class AdapterTests(unittest.TestCase):
             observed["machine"] = machine
             return object()
         def fake_generate(paths, config, engine, definition, work, output, cancelled, *,
-                          include_diagnostics, reuse_verified_inputs):
+                          include_diagnostics, reuse_verified_inputs, check_model_bounds):
             self.assertEqual(work.parent, self.storage)
             self.assertTrue(work.is_dir())
             self.assertIsNone(output)
             self.assertFalse(include_diagnostics)
             self.assertFalse(reuse_verified_inputs)
+            self.assertFalse(check_model_bounds)
             data = paths[0].read_bytes()
             observed["triangle"] = struct.unpack("<12fH", data[84:])
             return {"schema": "cura-raft/v1", "schedule": {}, "layers": [], "provenance": {},
@@ -208,6 +209,29 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<12fH", observed["stls"][1], 84)[3:6], (32., 13., 0.))
         self.assertEqual(self.ctx.installed, [{"schema": "cura-raft/v1", "schedule": {},
                                                "layers": [], "provenance": {}}])
+
+    def test_three_print_objects_include_model_sunk_into_bed(self):
+        sunk = Mesh()
+        sunk.vertices[0] = (12., 13., -.25)
+        self.ctx.objects = [Object(mesh=sunk), Object(mesh=Mesh(offset=20)), Object(mesh=Mesh(offset=40))]
+        source = Path(__file__).parents[1] / "examples" / "rectangle.cura-source.gcode"
+
+        def fake_run(command, cwd, cancelled):
+            if len(command) == 1:
+                return 0, "Cura_SteamEngine version 5.13.0\nCura_RaftPlan version 1"
+            self.assertIn("--raft-plan", command)
+            models = [Path(command[i + 1]) for i, arg in enumerate(command) if arg == "-l"]
+            self.assertEqual([model.name for model in models], ["model-0.stl", "model-1.stl", "model-2.stl"])
+            triangle = struct.unpack_from("<12fH", models[0].read_bytes(), 84)
+            self.assertEqual(triangle[3:6], (12., 13., -.25))
+            partial = b";CURA_RAFT_PLAN:1\n" + source.read_bytes().split(b";LAYER:0", 1)[0]
+            Path(command[-1]).write_bytes(partial)
+            return 0, ""
+
+        with patch("cura_style_raft.raft_engine._run", side_effect=fake_run):
+            plugin._prepare(self.ctx, self.options)
+        self.assertEqual(len(self.ctx.installed), 1)
+        self.assertTrue(self.ctx.installed[0]["layers"])
 
     def test_native_workspace_reuses_model_only_within_one_slicing_operation(self):
         first = self.storage / "operation-1"

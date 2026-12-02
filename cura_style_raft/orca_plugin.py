@@ -95,8 +95,8 @@ def _preflight(ctx):
 def _write_stl(mesh, path, cancelled):
     triangles = mesh.triangle_count()
     vertices = mesh.vertex_count()
-    if not triangles or not vertices or 84 + triangles * 50 > 512 * 1024 * 1024:
-        raise ValueError("Mesh is empty or exceeds the 512 MiB STL limit")
+    if not triangles or not vertices or triangles > 0xFFFFFFFF:
+        raise ValueError("Mesh is empty or exceeds the binary STL facet limit")
     with path.open("wb") as output:
         output.write(bytes(80) + struct.pack("<I", triangles))
         for index in range(triangles):
@@ -188,8 +188,10 @@ def _prepare(ctx, options, *, finalize=False):
             else:
                 _write_stl(footprint, stl, ctx.cancelled)
             stls.append(stl)
+        # Orca validates printable instances and the finished raft; mesh vertices can be below the bed.
         plan = generate(stls, config, engine, definition, folder, None, cancelled=ctx.cancelled,
-                        include_diagnostics=False, reuse_verified_inputs=native_export)
+                        include_diagnostics=False, reuse_verified_inputs=native_export,
+                        check_model_bounds=False)
         if ctx.cancelled():
             raise RuntimeError("Cura raft cancelled")
         plan = {key: plan[key] for key in ("schema", "schedule", "layers", "provenance")}

@@ -2149,7 +2149,7 @@ index 85bc2272..ab286ebc 100644
  #include <string>
  #include <vector>
  #include "libslic3r/Config.hpp"
-@@ -32,6 +38,66 @@ namespace Slic3r { class Model; }
+@@ -32,6 +38,67 @@ namespace Slic3r { class Model; }
  namespace py = pybind11;
 
  namespace Slic3r {
@@ -2164,9 +2164,10 @@ index 85bc2272..ab286ebc 100644
 +{
 +    const size_t count = raw.its.indices.size();
 +    const size_t copies = object ? object->instances().size() : 1;
-+    constexpr size_t max_facets = (size_t(512) * 1024 * 1024 - 84) / 50;
-+    if (!count || raw.its.vertices.empty() || !copies || count > max_facets / copies)
-+        throw py::value_error("Mesh is empty or exceeds the 512 MiB STL limit");
++    constexpr size_t pybytes_max_facets = (size_t(PY_SSIZE_T_MAX) - 84) / 50;
++    constexpr size_t stl_max_facets = UINT32_MAX < pybytes_max_facets ? UINT32_MAX : pybytes_max_facets;
++    if (!count || raw.its.vertices.empty() || !copies || count > stl_max_facets / copies)
++        throw py::value_error("Mesh is empty or exceeds binary STL limits");
 +    const size_t facets = count * copies;
 +    PyObject *buffer = PyBytes_FromStringAndSize(nullptr, 84 + facets * 50);
 +    if (!buffer) throw py::error_already_set();
@@ -2216,7 +2217,7 @@ index 85bc2272..ab286ebc 100644
  namespace {
  // Flatten an extrusion graph into a list of leaf ExtrusionPath* while walking the
  // ORIGINAL Print-owned tree (never a temporary copy): the returned pointers stay
-@@ -329,6 +395,24 @@ void host_bindings::register_slicing(py::module_& host)
+@@ -329,6 +396,24 @@ void host_bindings::register_slicing(py::module_& host)
              // o is non-const here, so model_object() already returns a non-const ModelObject*.
              return py::cast(o.model_object(), py::return_value_policy::reference);
          }, "The source orca.host.ModelObject from the Print's own model snapshot.")
