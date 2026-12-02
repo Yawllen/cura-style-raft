@@ -678,7 +678,19 @@ index c3d4b99d..2b7a6a0d 100644
  }
  
  Flow Print::brim_flow() const
-@@ -3321,18 +3323,306 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
+@@ -3231,7 +3233,10 @@ void  PrintObject::copy_layers_from_shared_object()
+ 
+         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": this=%1%, copied layers from object %2%")%this%m_shared_object;
+         m_layers = m_shared_object->layers();
+-        m_support_layers = m_shared_object->support_layers();
++        // The plate-wide raft belongs only to its original object.
++        for (SupportLayer *layer : m_shared_object->support_layers())
++            if (!layer->external_raft)
++                m_support_layers.push_back(layer);
+ 
+         firstLayerObjSliceByVolume = m_shared_object->firstLayerObjSlice();
+         firstLayerObjSliceByGroups = m_shared_object->firstLayerObjGroups();
+@@ -3321,18 +3326,306 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
      return objectExtruderMap;
  }
  
@@ -985,7 +997,7 @@ index c3d4b99d..2b7a6a0d 100644
      name_tbb_thread_pool_threads_set_locale();
  
      // IMEX firmware-managed zones: settle the emission-frame shift from the applied config
-@@ -3344,6 +3634,35 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3344,6 +3637,35 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
      if (m_objects.empty())
          return;
  
@@ -1021,21 +1033,12 @@ index c3d4b99d..2b7a6a0d 100644
      // Belt purge prism: _plan_belt_purge() (psWipeTower) truncates the prism's
      // layers and drops its unclaimed fills, stashing both so a replan can undo
      // them. The object steps below regenerate per-layer content over m_layers
-@@ -3433,7 +3752,7 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
-     std::set<PrintObject*> re_slicing_objects;
-     // Belt global modes couple each object's bed position into its layer Z values,
-     // so sharing layers between "identical" objects is wrong.
--    bool belt_no_share = m_config.belt_printer.value;
-+    bool belt_no_share = m_config.belt_printer.value || bool(m_external_raft_plan);
-     if (!use_cache) {
-         for (int index = 0; index < object_count; index++)
-         {
-@@ -3515,6 +3834,21 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3515,6 +3837,21 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                  if (obj->set_started(posSlice)) obj->set_done(posSlice);   // shared/duplicate — no hook
              }
          }
 +        if (m_external_raft_plan) {
-+            for (const PrintObject *object : m_objects)
++            for (const PrintObject *object : need_slicing_objects)
 +                for (const Layer *layer : object->layers()) {
 +                    this->throw_if_canceled();
 +                    const double z = layer->print_z + m_config.z_offset.value;
@@ -1052,7 +1055,7 @@ index c3d4b99d..2b7a6a0d 100644
          for (PrintObject *obj : m_objects) {
              if (need_slicing_objects.count(obj) != 0) {
                  const bool was_done = obj->is_step_done(posPerimeters);
-@@ -3667,6 +4001,25 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3667,6 +4004,25 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
  
  
  
@@ -1078,7 +1081,7 @@ index c3d4b99d..2b7a6a0d 100644
      if (this->set_started(psWipeTower)) {
          {
              std::vector<std::set<int>> geometric_unprintables(m_config.nozzle_diameter.size());
-@@ -4139,6 +4492,7 @@ void Print::_make_skirt()
+@@ -4139,6 +4495,7 @@ void Print::_make_skirt()
      // Orca: Build one local occupied hull per object from object/support
      // geometry up to skirt height. Instances translate this hull later.
      std::vector<ObjectSkirtHull> object_convex_hulls;
@@ -1086,7 +1089,7 @@ index c3d4b99d..2b7a6a0d 100644
      for (PrintObject *object : m_objects) {
          Points object_points;
          // Get object layers up to skirt_height_z.
-@@ -4153,7 +4507,14 @@ void Print::_make_skirt()
+@@ -4153,7 +4510,14 @@ void Print::_make_skirt()
          for (const SupportLayer *layer : object->support_layers()) {
              if (generate_skirt && layer->print_z > skirt_height_z)
                  break;
@@ -1102,7 +1105,7 @@ index c3d4b99d..2b7a6a0d 100644
          }
  
          object_convex_hulls.push_back({ object, Slic3r::Geometry::convex_hull(object_points) });
-@@ -4267,6 +4628,8 @@ void Print::_make_skirt()
+@@ -4267,6 +4631,8 @@ void Print::_make_skirt()
                  Points copy_points = object_hull.hull.points;
                  for (Point &pt : copy_points)
                      pt += instance.shift;
@@ -1111,7 +1114,7 @@ index c3d4b99d..2b7a6a0d 100644
                  if (copy_points.size() < 3)
                      continue;
  
-@@ -4522,7 +4885,7 @@ Polygons Print::first_layer_islands() const
+@@ -4522,7 +4888,7 @@ Polygons Print::first_layer_islands() const
          Polygons object_islands;
          for (ExPolygon &expoly : object->m_layers.front()->lslices)
              object_islands.push_back(expoly.contour);
@@ -1120,7 +1123,7 @@ index c3d4b99d..2b7a6a0d 100644
              if (object->support_layers().front()->support_type==stInnerNormal)
                  object->support_layers().front()->support_fills.polygons_covered_by_spacing(object_islands, float(SCALED_EPSILON));
              else if(object->support_layers().front()->support_type==stInnerTree) {
-@@ -4536,6 +4899,14 @@ Polygons Print::first_layer_islands() const
+@@ -4536,6 +4902,14 @@ Polygons Print::first_layer_islands() const
                  islands.push_back(poly);
                  islands.back().translate(instance.shift);
              }
@@ -2390,7 +2393,7 @@ index 500cace2..e8ebdedc 100644
  TEST_CASE("slicing_pipeline_plugin option exists and defaults empty", "[slicing_pipeline]") {
      DynamicPrintConfig cfg = DynamicPrintConfig::full_print_config();
      const ConfigOptionStrings* opt = cfg.option<ConfigOptionStrings>("slicing_pipeline_plugin");
-@@ -37,8 +52,559 @@ TEST_CASE("slicing pipeline hook setter is a no-op-safe injection", "[slicing_pi
+@@ -37,8 +52,565 @@ TEST_CASE("slicing pipeline hook setter is a no-op-safe injection", "[slicing_pi
  
  #include <vector>
  #include <algorithm>
@@ -2925,6 +2928,12 @@ index 500cace2..e8ebdedc 100644
 +            print.process();
 +            CHECK(prepare_calls == 2);
 +            REQUIRE(print.external_raft_plan());
++            REQUIRE(print.objects().size() == 3);
++            print.process(); // Exercise sharing after the raft is already installed.
++            CHECK(prepare_calls == 2);
++            CHECK(print.objects().back()->get_shared_object() == print.objects().front());
++            CHECK(print.objects().front()->support_layer_count() == plan.layers.size());
++            CHECK(print.objects().back()->support_layer_count() == 0);
 +            model.delete_object(added);
 +            print.apply(model, config);
 +            CHECK_FALSE(print.external_raft_plan());
@@ -2950,7 +2959,7 @@ index 500cace2..e8ebdedc 100644
  TEST_CASE("SlicingPipeline hook fires once per step per object in order", "[slicing_pipeline]") {
      struct Call { const Slic3r::PrintObject* obj; Slic3r::SlicingPipelineStepPlugin step; };
      std::vector<Call> calls;
-@@ -183,7 +749,6 @@ TEST_CASE("Duplicate objects share a slice: Slice hook fires exactly once", "[sl
+@@ -183,7 +755,6 @@ TEST_CASE("Duplicate objects share a slice: Slice hook fires exactly once", "[sl
      CHECK(perim_calls == 1);                // and one perimeters pass (the sliced object)
  }
  
