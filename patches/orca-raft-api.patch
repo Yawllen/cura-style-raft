@@ -690,7 +690,7 @@ index c3d4b99d..2b7a6a0d 100644
  
          firstLayerObjSliceByVolume = m_shared_object->firstLayerObjSlice();
          firstLayerObjSliceByGroups = m_shared_object->firstLayerObjGroups();
-@@ -3321,18 +3326,306 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
+@@ -3321,18 +3326,333 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
      return objectExtruderMap;
  }
  
@@ -761,7 +761,8 @@ index c3d4b99d..2b7a6a0d 100644
 +    if (!std::isfinite(height) || height <= 0. || !m_external_raft_plan)
 +        throw SlicingError("External raft: invalid support footprint request");
 +
-+    const ExPolygons islands = union_ex(raft_support_foundations(*this));
++    const ExPolygons local_islands = m_raft_foundations ? ExPolygons() : union_ex(raft_support_foundations(*this));
++    const ExPolygons &islands = m_raft_foundations ? *m_raft_foundations : local_islands;
 +    if (islands.empty())
 +        return TriangleMesh();
 +    indexed_triangle_set mesh;
@@ -795,9 +796,8 @@ index c3d4b99d..2b7a6a0d 100644
 +    return TriangleMesh(std::move(mesh));
 +}
 +
-+static void validate_raft_support_contact(const Print &print)
++static void validate_raft_support_contact(const Print &print, const ExPolygons &foundations)
 +{
-+    const ExPolygons foundations = union_ex(raft_support_foundations(print));
 +    if (foundations.empty())
 +        return;
 +    Polygons top_beads;
@@ -808,10 +808,31 @@ index c3d4b99d..2b7a6a0d 100644
 +        polygons_append(top_beads, offset(line, float(scale_(path.width / 2.)), DefaultLineJoinType, DefaultLineMiterLimit, etOpenRound));
 +    }
 +    const ExPolygons top_material = union_ex(top_beads);
++    std::vector<BoundingBox> top_bounds;
++    top_bounds.reserve(top_material.size());
++    for (const ExPolygon &polygon : top_material)
++        top_bounds.emplace_back(get_extents(polygon.contour));
 +    for (const ExPolygon &foundation : foundations) {
 +        if (print.canceled())
 +            throw CanceledException();
-+        if (intersection_ex(foundation, top_material).empty())
++        const BoundingBox bounds = get_extents(foundation.contour);
++        std::vector<size_t> candidates;
++        for (size_t i = 0; i < top_material.size(); ++i)
++            if (bounds.overlap(top_bounds[i]))
++                candidates.push_back(i);
++        bool contact = false;
++        if (candidates.size() == 1)
++            contact = !intersection_ex(foundation, top_material[candidates.front()]).empty();
++        else if (candidates.size() == top_material.size() && !candidates.empty())
++            contact = !intersection_ex(foundation, top_material).empty();
++        else if (!candidates.empty()) {
++            ExPolygons selected;
++            selected.reserve(candidates.size());
++            for (size_t i : candidates)
++                selected.push_back(top_material[i]);
++            contact = !intersection_ex(foundation, selected).empty();
++        }
++        if (!contact)
 +            throw SlicingError("External raft: a support base does not touch the printed raft. Increase raft margin or reduce surface line spacing.");
 +    }
 +}
@@ -837,7 +858,7 @@ index c3d4b99d..2b7a6a0d 100644
 +        object->m_external_raft_plan = m_external_raft_plan;
 +}
 +
-+void Print::validate_external_raft_plan(const ExternalRaftPlan &plan) const
++void Print::validate_external_raft_plan(const ExternalRaftPlan &plan, bool validate_geometry) const
 +{
 +    if (m_objects.empty() ||
 +        m_plate_index != 0 || !m_origin.isZero() || m_config.nozzle_diameter.size() != 1 ||
@@ -895,6 +916,10 @@ index c3d4b99d..2b7a6a0d 100644
 +        !close(plan.first_model_height, m_config.initial_layer_print_height.value))
 +        throw SlicingError("External raft: plan does not match the print configuration or height");
 +
++    if (!validate_geometry) {
++        this->throw_if_canceled();
++        return;
++    }
 +    Polygons printable { Polygon::new_scale(m_config.printable_area.values) };
 +    if (!m_config.extruder_printable_area.values.empty() && m_config.extruder_printable_area.values.front().size() >= 3)
 +        printable = intersection(printable, Polygons { Polygon::new_scale(m_config.extruder_printable_area.values.front()) });
@@ -965,9 +990,11 @@ index c3d4b99d..2b7a6a0d 100644
          *time_cost_with_cache = 0;
  
 +    bool preparing_raft = false;
++    std::shared_ptr<const ExternalRaftPlan> previous_raft_plan;
      {
 +        std::scoped_lock<std::mutex> lock(this->state_mutex());
 +        this->throw_if_canceled();
++        previous_raft_plan = m_external_raft_plan;
          const auto* sp = this->config().option<ConfigOptionStrings>("slicing_pipeline_plugin");
          m_pipeline_plugin_active = s_slicing_pipeline_hook_fn && sp && !sp->values.empty();
 +        preparing_raft = m_pipeline_plugin_active && std::any_of(m_objects.begin(), m_objects.end(), [](const PrintObject *object) {
@@ -997,7 +1024,7 @@ index c3d4b99d..2b7a6a0d 100644
      name_tbb_thread_pool_threads_set_locale();
  
      // IMEX firmware-managed zones: settle the emission-frame shift from the applied config
-@@ -3344,6 +3637,35 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3344,6 +3637,36 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
      if (m_objects.empty())
          return;
  
@@ -1024,7 +1051,8 @@ index c3d4b99d..2b7a6a0d 100644
 +    if (m_external_raft_plan) {
 +            if (use_cache)
 +                throw SlicingError("External raft: cached slicing is unsupported");
-+            this->validate_external_raft_plan(*m_external_raft_plan);
++            this->validate_external_raft_plan(*m_external_raft_plan,
++                !preparing_raft || m_external_raft_plan == previous_raft_plan);
 +            const StringObjectException error = this->validate();
 +            if (!error.string.empty())
 +                throw SlicingError(error.string);
@@ -1055,12 +1083,13 @@ index c3d4b99d..2b7a6a0d 100644
          for (PrintObject *obj : m_objects) {
              if (need_slicing_objects.count(obj) != 0) {
                  const bool was_done = obj->is_step_done(posPerimeters);
-@@ -3667,6 +4004,25 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3667,6 +4004,33 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
  
  
  
 +    if (m_external_raft_plan && !this->is_step_done(psWipeTower)) {
 +        if (std::any_of(m_objects.begin(), m_objects.end(), [](const PrintObject *object) { return object->has_support(); })) {
++            ExPolygons foundations;
 +            {
 +                std::scoped_lock<std::mutex> lock(this->state_mutex());
 +                this->throw_if_canceled();
@@ -1068,12 +1097,19 @@ index c3d4b99d..2b7a6a0d 100644
 +            }
 +            const auto stop_finalizing = [this](Print *) {
 +                std::scoped_lock<std::mutex> lock(this->state_mutex());
++                m_raft_foundations = nullptr;
 +                m_preparing_external_raft = m_raft_preparation_in_progress = false;
 +            };
 +            const std::unique_ptr<Print, decltype(stop_finalizing)> guard(this, stop_finalizing);
++            foundations = union_ex(raft_support_foundations(*this));
++            {
++                std::scoped_lock<std::mutex> lock(this->state_mutex());
++                this->throw_if_canceled();
++                m_raft_foundations = &foundations;
++            }
 +            run_pipeline_hook(SlicingPipelineStepPlugin::psFinalizeRaft, nullptr);
 +            this->throw_if_canceled();
-+            validate_raft_support_contact(*this);
++            validate_raft_support_contact(*this, foundations);
 +        }
 +        m_objects.front()->install_external_raft_layers();
 +    }
@@ -1201,15 +1237,16 @@ index 76c1ae7a..ea9f2ed0 100644
  private:
      //BBS
      static StringObjectException check_multi_filament_valid(const Print &print);
-+    void                validate_external_raft_plan(const ExternalRaftPlan &plan) const;
++    void                validate_external_raft_plan(const ExternalRaftPlan &plan, bool validate_geometry = true) const;
  
      bool                has_tpu_filament() const;
      bool                invalidate_state_by_config_options(const ConfigOptionResolver &new_config, const std::vector<t_config_option_key> &opt_keys);
-@@ -1496,6 +1508,11 @@ private:
+@@ -1496,6 +1508,12 @@ private:
  
      static SlicingPipelineHookFn s_slicing_pipeline_hook_fn;
      bool m_pipeline_plugin_active { false };
 +    bool m_preparing_external_raft { false };
++    const ExPolygons *m_raft_foundations { nullptr };
 +    bool m_raft_preparation_in_progress { false }; // guarded by state_mutex
 +    bool m_raft_workspace_active { false };
 +    std::vector<std::pair<std::string, std::string>> m_raft_workspaces;
@@ -1255,11 +1292,37 @@ index 9ac3b006..d9789b62 100644
  
      // The following call may stop the background processing.
      if (! print_diff.empty())
-@@ -2303,11 +2312,28 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
+@@ -1730,5 +1739,8 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
+     }
+ 
++    const unsigned int config_apply_status = apply_status;
++    apply_status = APPLY_STATUS_UNCHANGED;
++
+     ModelObjectStatusDB model_object_status_db;
+ 
+     // 1) Synchronize model objects.
+@@ -2247,5 +2259,8 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
+     }
+ 
++    const unsigned int model_apply_status = apply_status;
++    apply_status = std::max(apply_status, config_apply_status);
++
+     //BBS: check the config again
+     int new_used_filaments = this->extruders(true).size();
+     t_config_option_keys new_changed_keys = unnormalized_config.normalize_fdm_2(num_object_instances(), new_used_filaments);
+@@ -2303,11 +2312,36 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
          update_filament_self_index_cache();
      }
  
-+    if (m_external_raft_plan && (apply_status != APPLY_STATUS_UNCHANGED ||
++    const auto export_only = [](const t_config_option_keys &keys) {
++        return std::all_of(keys.begin(), keys.end(), [](const auto &key) {
++            return key == "gcode_comments" || key == "gcode_label_objects" || key == "filename_format";
++        });
++    };
++    const bool safe_export_change = !cancelled_raft_preparation && model_apply_status == APPLY_STATUS_UNCHANGED &&
++        object_diff.empty() && region_diff.empty() && export_only(print_diff) &&
++        export_only(full_config_diff) && export_only(new_changed_keys);
++    if (m_external_raft_plan && ((!safe_export_change && apply_status != APPLY_STATUS_UNCHANGED) ||
 +        std::any_of(m_objects.begin(), m_objects.end(), [](const PrintObject *object) {
 +            return !object->is_step_started_unguarded(posSlice) && !object->is_step_done_unguarded(posSlice);
 +        }))) {
@@ -1305,6 +1368,28 @@ index 2d6d200e..a397441a 100644
          if (m_print->invalidate_steps({ psSkirtBrim, psGCodeExport }) ||
              (! equal_length && m_print->invalidate_step(psWipeTower)))
              status = PrintBase::APPLY_STATUS_INVALIDATED;
+@@ -932,11 +935,20 @@ void PrintObject::detect_overhangs_for_lift()
+ {
+     if (this->set_started(posDetectOverhangsForLift)) {
++        const auto &hop_types = m_print->config().z_hop_types.values;
++        if (m_external_raft_plan && !hop_types.empty() && std::none_of(hop_types.begin(), hop_types.end(), [](const auto type) {
++                return type == ZHopType::zhtAuto;
++            })) {
++            this->clear_overhangs_for_lift();
++            this->throw_if_canceled();
++            this->set_done(posDetectOverhangsForLift);
++            return;
++        }
+         const double nozzle_diameter = m_print->config().nozzle_diameter.get_at(0);
+         const coordf_t line_width = this->config().get_abs_value("line_width", nozzle_diameter);
+ 
+         const float min_overlap = line_width * g_min_overhang_percent_for_lift;
+         size_t num_layers = this->layer_count();
+-        size_t num_raft_layers = m_slicing_params.raft_layers();
++        size_t num_raft_layers = m_external_raft_plan ? 0 : m_slicing_params.raft_layers();
+ 
+         m_print->set_status(71, L("Detect overhangs for auto-lift"));
+ 
 @@ -959,12 +962,76 @@ void PrintObject::detect_overhangs_for_lift()
      }
  }
@@ -2393,7 +2478,7 @@ index 500cace2..e8ebdedc 100644
  TEST_CASE("slicing_pipeline_plugin option exists and defaults empty", "[slicing_pipeline]") {
      DynamicPrintConfig cfg = DynamicPrintConfig::full_print_config();
      const ConfigOptionStrings* opt = cfg.option<ConfigOptionStrings>("slicing_pipeline_plugin");
-@@ -37,8 +52,565 @@ TEST_CASE("slicing pipeline hook setter is a no-op-safe injection", "[slicing_pi
+@@ -37,8 +52,576 @@ TEST_CASE("slicing pipeline hook setter is a no-op-safe injection", "[slicing_pi
  
  #include <vector>
  #include <algorithm>
@@ -2918,8 +3003,19 @@ index 500cace2..e8ebdedc 100644
 +        const double filament_area = 3.14159265358979323846 * 1.75 * 1.75 / 4.;
 +        CHECK_THAT(emitted_filament * filament_area, WithinAbs(expected_volume, .07));
 +        if (layout == 0) {
++            const auto installed = print.external_raft_plan();
++            config.set_deserialize_strict("gcode_comments", "0");
++            print.apply(model, config);
++            CHECK(print.external_raft_plan() == installed);
++            for (const PrintObject *object : print.objects())
++                CHECK(object->is_step_done(posSlice));
++            print.process();
++            CHECK(prepare_calls == 1);
++
++            model.objects.front()->config.set_key_value("extruder", new ConfigOptionInt(1));
 +            ModelObject *added = model.add_object(*model.objects.front());
 +            added->instances.front()->set_offset(added->instances.front()->get_offset() + Vec3d(80., 0., 0.));
++            config.set_deserialize_strict("gcode_comments", "1");
 +            print.apply(model, config);
 +            CHECK_FALSE(print.external_raft_plan());
 +            for (const PrintObject *object : print.objects())
@@ -2959,7 +3055,7 @@ index 500cace2..e8ebdedc 100644
  TEST_CASE("SlicingPipeline hook fires once per step per object in order", "[slicing_pipeline]") {
      struct Call { const Slic3r::PrintObject* obj; Slic3r::SlicingPipelineStepPlugin step; };
      std::vector<Call> calls;
-@@ -183,7 +755,6 @@ TEST_CASE("Duplicate objects share a slice: Slice hook fires exactly once", "[sl
+@@ -183,7 +766,6 @@ TEST_CASE("Duplicate objects share a slice: Slice hook fires exactly once", "[sl
      CHECK(perim_calls == 1);                // and one perimeters pass (the sliced object)
  }
  
