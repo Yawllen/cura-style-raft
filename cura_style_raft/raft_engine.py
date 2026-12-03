@@ -125,7 +125,8 @@ def _file_stamp(path):
     return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns]
 
 
-def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse, *, check_model_bounds):
+def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse, *, check_model_bounds,
+                   trusted_stl_stamps=None):
     cache_path = work / '.cura-raft-verified.json' if reuse else None
     cached = {}
     if cache_path is not None:
@@ -145,29 +146,56 @@ def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse,
         stamp = _file_stamp(model)
         if model.suffix.lower() != '.stl' or not model.is_file() or stamp[2] <= 0:
             raise ValueError(f'invalid STL: {model}')
-        if not isinstance(cached_models, dict) or cached_models.get(str(model)) != stamp:
+        trusted_stamp_matches = (not check_model_bounds and isinstance(trusted_stl_stamps, dict)
+                                 and trusted_stl_stamps.get(str(model)) == stamp)
+        if (not trusted_stamp_matches and
+                (not isinstance(cached_models, dict) or cached_models.get(str(model)) != stamp)):
             _validate_stl(model, settings, cancelled, check_model_bounds=check_model_bounds)
         verified_models[str(model)] = stamp
 
     check_resolved(definition, settings)
     identity = [str(engine), *_file_stamp(engine)]
     supports_raft_plan = cached.get('raft_plan')
-    if cached.get('engine') != identity or type(supports_raft_plan) is not bool:
+    supports_slice_cache = cached.get('raft_slice_cache')
+    if (cached.get('engine') != identity or type(supports_raft_plan) is not bool
+            or type(supports_slice_cache) is not bool):
         _, banner = _run([str(engine)], str(work), cancelled)
         if not re.search(r'Cura_SteamEngine version 5\.13\.0(?:\b|$)', banner):
             raise ValueError('engine does not identify itself as CuraEngine 5.13.0')
         if _file_stamp(engine) != identity[1:]:
             raise RuntimeError('CuraEngine changed during version verification')
-        supports_raft_plan = any(line.strip() == 'Cura_RaftPlan version 1' for line in banner.splitlines())
+        banner_lines = [line.strip() for line in banner.splitlines()]
+        supports_raft_plan = 'Cura_RaftPlan version 1' in banner_lines
+        supports_slice_cache = 'Cura_RaftSliceCache version 1' in banner_lines
     if cache_path is not None:
         cache_path.write_text(json.dumps({'limits': limits, 'models': verified_models, 'engine': identity,
-                                          'raft_plan': supports_raft_plan}), encoding='utf-8')
-    return supports_raft_plan
+                                          'raft_plan': supports_raft_plan,
+                                          'raft_slice_cache': supports_slice_cache}), encoding='utf-8')
+    return supports_raft_plan, supports_slice_cache
+
+
+def _raft_slice_cache_args(mode, work, engine, definition, models, settings_digest):
+    # On read the last mesh is the newly exported support footprint. A new
+    # engine, configuration or model export selects a different cache directory.
+    source_models = models[:-1] if mode == 'read' else models
+    if not source_models:
+        return []
+    inputs = [[str(path), _file_stamp(path)] for path in (engine, definition, *source_models)]
+    digest = hashlib.sha256(json.dumps([settings_digest, inputs]).encode()).hexdigest()
+    directory = work / f'.cura-raft-slices-{digest}'
+    if mode == 'write':
+        try:
+            directory.mkdir(exist_ok=True)
+        except OSError:
+            return []
+    if directory.is_dir():
+        return [f'--raft-slice-cache-{mode}', str(directory)]
+    return []
 
 
 def generate(stl_paths, config, engine_path, definition_path, work_dir, output_path, cancelled=None,
              source_gcode_path=None, *, include_diagnostics=True, reuse_verified_inputs=False,
-             check_model_bounds=True):
+             check_model_bounds=True, trusted_stl_stamps=None, raft_slice_cache=None):
     engine = Path(engine_path).resolve(strict=True)
     definition = Path(definition_path).resolve(strict=True)
     work = Path(work_dir).resolve(strict=True)
@@ -183,8 +211,9 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
     if source_output and (source_output in models or source_output in (engine, definition, output)
                           or source_output.suffix.lower() != '.gcode'):
         raise ValueError('diagnostic G-code must be a separate .gcode file')
-    supports_raft_plan = _verify_inputs(models, config.settings, engine, definition, work,
-                                        cancelled, reuse_verified_inputs, check_model_bounds=check_model_bounds)
+    supports_raft_plan, supports_slice_cache = _verify_inputs(
+        models, config.settings, engine, definition, work, cancelled, reuse_verified_inputs,
+        check_model_bounds=check_model_bounds, trusted_stl_stamps=trusted_stl_stamps)
     raft_only = supports_raft_plan and not include_diagnostics and source_output is None
     with tempfile.TemporaryDirectory(prefix='cura-raft-', dir=work) as tmp:
         gcode = Path(tmp) / 'source.gcode'
@@ -200,6 +229,7 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
         resolved_file = Path(tmp) / 'resolved.json'
         resolved_bytes = json.dumps({'global': settings, 'extruder.0': settings}, sort_keys=True,
                                     separators=(',', ':'), ensure_ascii=True, allow_nan=False).encode('utf-8')
+        settings_digest = hashlib.sha256(resolved_bytes).hexdigest()
         resolved_file.write_bytes(resolved_bytes)
         cmd = [str(engine), 'slice', '-j', str(definition), '-r', str(resolved_file)]
         for model in models:
@@ -208,7 +238,12 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                         '-s', f"mesh_position_y={settings['mesh_position_y']}", '-s', 'mesh_position_z=0'])
         cmd.extend(['-o', str(gcode)])
         if raft_only:
-            code, log = _run([*cmd[:2], '--raft-plan', *cmd[2:]], str(work), cancelled)
+            cache_args = []
+            if (supports_slice_cache and reuse_verified_inputs and not check_model_bounds
+                    and raft_slice_cache in ('write', 'read')):
+                cache_args = _raft_slice_cache_args(raft_slice_cache, work, engine, definition,
+                                                    models, settings_digest)
+            code, log = _run([*cmd[:2], '--raft-plan', *cache_args, *cmd[2:]], str(work), cancelled)
             if code == 42 and any('CURA_RAFT_PLAN_UNSUPPORTED: ' in line for line in log.splitlines()):
                 gcode.unlink(missing_ok=True)
                 raft_only = False
@@ -223,7 +258,7 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                              raft_only=raft_only)
         plan['provenance']['inputs'] = [p.name for p in models]
         plan['provenance']['filament_diameter_mm'] = settings['material_diameter']
-        plan['provenance']['settings_sha256'] = hashlib.sha256(resolved_bytes).hexdigest()
+        plan['provenance']['settings_sha256'] = settings_digest
         if config.provenance:
             plan['provenance']['profile'] = config.provenance
         if output is not None:

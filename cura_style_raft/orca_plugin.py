@@ -9,6 +9,7 @@ import tempfile
 import orca
 from cura_style_raft import Config, generate, reference_config
 from cura_style_raft.cura_compat import resolve_definition
+from cura_style_raft.raft_engine import _file_stamp
 from cura_style_raft.raft_settings import DEFAULT_CONFIG, DEFINITION_DIR, config_html, find_engine, validate_overrides
 
 
@@ -170,6 +171,7 @@ def _prepare(ctx, options, *, finalize=False):
     with directory as temporary:
         folder = Path(temporary)
         stls = []
+        native_stl_stamps = {}
         for index, obj in enumerate(objects):
             if ctx.cancelled():
                 raise RuntimeError("Cura raft cancelled")
@@ -178,6 +180,7 @@ def _prepare(ctx, options, *, finalize=False):
                 # The host owns this directory for exactly one Print::process invocation.
                 if not stl.is_file():
                     stl.write_bytes(obj.raft_mesh_stl())
+                    native_stl_stamps[str(stl.resolve(strict=True))] = _file_stamp(stl)
             else:
                 _write_stl(obj.mesh(), stl, ctx.cancelled)
             stls.append(stl)
@@ -185,13 +188,21 @@ def _prepare(ctx, options, *, finalize=False):
             stl = folder / "support-footprint.stl"
             if native_export:
                 stl.write_bytes(ctx.raft_stl(footprint))
+                native_stl_stamps[str(stl.resolve(strict=True))] = _file_stamp(stl)
             else:
                 _write_stl(footprint, stl, ctx.cancelled)
             stls.append(stl)
+        raft_slice_cache = None
+        if native_export:
+            if finalize:
+                raft_slice_cache = "read"
+            elif any(obj.config_value("enable_support") not in ("0", None) for obj in objects):
+                raft_slice_cache = "write"
         # Orca validates printable instances and the finished raft; mesh vertices can be below the bed.
         plan = generate(stls, config, engine, definition, folder, None, cancelled=ctx.cancelled,
                         include_diagnostics=False, reuse_verified_inputs=native_export,
-                        check_model_bounds=False)
+                        trusted_stl_stamps=native_stl_stamps,
+                        check_model_bounds=False, raft_slice_cache=raft_slice_cache)
         if ctx.cancelled():
             raise RuntimeError("Cura raft cancelled")
         plan = {key: plan[key] for key in ("schema", "schedule", "layers", "provenance")}

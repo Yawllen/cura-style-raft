@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from cura_style_raft import Config, extract_gcode, compare_plan, generate
-from cura_style_raft.raft_engine import _run, _validate_stl
+from cura_style_raft.raft_engine import _file_stamp, _run, _validate_stl, _verify_inputs
 
 
 def settings():
@@ -154,6 +154,34 @@ class ParserTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'raft clearance'):
                 _validate_stl(path, config)
 
+    def test_native_stl_stamp_skips_only_the_unchanged_unbounded_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            engine, definition, model = (folder / name for name in
+                                         ('engine.exe', 'definition.json', 'native.stl'))
+            for path in (engine, definition, model):
+                path.write_bytes(b'original')
+            trusted = {str(model.resolve()): _file_stamp(model)}
+
+            with patch('cura_style_raft.raft_engine._run',
+                       return_value=(0, 'Cura_SteamEngine version 5.13.0')), \
+                 patch('cura_style_raft.raft_engine.check_resolved'), \
+                 patch('cura_style_raft.raft_engine._validate_stl') as validate:
+                _verify_inputs([model], settings(), engine, definition, folder, None, False,
+                               check_model_bounds=False, trusted_stl_stamps=trusted)
+                validate.assert_not_called()
+
+                model.write_bytes(b'changed native output')
+                _verify_inputs([model], settings(), engine, definition, folder, None, False,
+                               check_model_bounds=False, trusted_stl_stamps=trusted)
+                validate.assert_called_once_with(model, settings(), None, check_model_bounds=False)
+
+                validate.reset_mock()
+                current_trust = {str(model.resolve()): _file_stamp(model)}
+                _verify_inputs([model], settings(), engine, definition, folder, None, False,
+                               check_model_bounds=True, trusted_stl_stamps=current_trust)
+                validate.assert_called_once_with(model, settings(), None, check_model_bounds=True)
+
     def test_cancel_after_engine_preserves_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -216,6 +244,42 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(plan['layers'], final['layers'])
             self.assertNotIn('source_stream', final)
             self.assertEqual(final['provenance']['inputs'], ['model.stl', 'supports.stl'])
+
+    def test_raft_slice_cache_reuses_only_matching_model_prefix(self):
+        partial = ';CURA_RAFT_PLAN:1\n' + sample().split(';LAYER:0', 1)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            engine, definition, model, supports = (folder / name for name in
+                                                   ('engine.exe', 'definition.json', 'model.stl', 'supports.stl'))
+            for path in (engine, definition, model, supports):
+                path.write_bytes(b'original')
+            commands = []
+
+            def run(command, cwd, cancelled):
+                if len(command) == 1:
+                    return 0, ('Cura_SteamEngine version 5.13.0\nCura_RaftPlan version 1\n'
+                               'Cura_RaftSliceCache version 1')
+                commands.append(command)
+                Path(command[-1]).write_text(partial, encoding='utf-8')
+                return 0, ''
+
+            config = Config(settings())
+            options = dict(include_diagnostics=False, reuse_verified_inputs=True, check_model_bounds=False)
+            write, read = '--raft-slice-cache-write', '--raft-slice-cache-read'
+            with patch('cura_style_raft.raft_engine._run', side_effect=run), \
+                 patch('cura_style_raft.raft_engine._validate_stl'), \
+                 patch('cura_style_raft.raft_engine.check_resolved'):
+                generate([model], config, engine, definition, folder, None, raft_slice_cache='write', **options)
+                generate([model, supports], config, engine, definition, folder, None, raft_slice_cache='read', **options)
+                other_config = Config(settings() | {'raft_airgap': .3})
+                generate([model, supports], other_config, engine, definition, folder, None,
+                         raft_slice_cache='read', **options)
+                model.write_bytes(b'changed source mesh')
+                generate([model, supports], config, engine, definition, folder, None, raft_slice_cache='read', **options)
+
+            self.assertEqual(commands[0][commands[0].index(write) + 1],
+                             commands[1][commands[1].index(read) + 1])
+            self.assertTrue(all(read not in command for command in commands[2:]))
 
     def test_raft_only_fallback_requires_the_explicit_refusal(self):
         config = Config(settings())

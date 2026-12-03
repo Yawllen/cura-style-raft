@@ -20,12 +20,12 @@ def box(x0, y0, x1, y1, height=2):
     return [[v[i] for i in face] for face in faces]
 
 
-def stl(path, boxes):
+def stl(path, boxes, z_offset=0):
     lines = ['solid fixture']
     for bounds in boxes:
         for triangle in box(*bounds):
             lines.extend(('facet normal 0 0 0', 'outer loop'))
-            lines.extend('vertex %s %s %s' % point for point in triangle)
+            lines.extend('vertex %s %s %s' % (x, y, z + z_offset) for x, y, z in triangle)
             lines.extend(('endloop', 'endfacet'))
     path.write_text('\n'.join(lines + ['endsolid fixture', '']), encoding='ascii')
 
@@ -88,28 +88,41 @@ class EngineTests(unittest.TestCase):
         engine = os.environ['CURA_RAFT_ENGINE']
         definition = os.environ['CURA_RAFT_DEFINITION']
         raft_only_runs = []
+        cache_hits = []
 
         def run_one_thread(command, cwd, cancelled):
             cmd = [*command[:2], '-m1', *command[2:]] if len(command) > 1 else command
             result = _run(cmd, cwd, cancelled)
             if '--raft-plan' in command:
                 raft_only_runs.append(result[0])
+            if '--raft-slice-cache-read' in command:
+                cache_hits.append('CURA_RAFT_SLICE_CACHE_HIT: ' in result[1])
             return result
 
         with tempfile.TemporaryDirectory() as tmp, \
              patch('cura_style_raft.raft_engine._run', side_effect=run_one_thread):
             footprint = Path(tmp) / 'support-footprint.stl'
             stl(footprint, [(68, 38, 72, 44, .35)])
+            sunk = Path(tmp) / 'sunk.stl'
+            stl(sunk, [(40, 40, 60, 60, 2)], z_offset=-.05)
             for name, support in (('rectangle', False), ('ring', False), ('one_layer', False),
-                                  ('rectangle', True)):
+                                  ('rectangle', True), ('sunk', False)):
                 with self.subTest(model=name, support_footprint=support):
-                    meshes = [examples / f'{name}.stl']
+                    meshes = [sunk if name == 'sunk' else examples / f'{name}.stl']
                     if support:
                         meshes.append(footprint)
-                    baseline = generate(meshes, config, engine, definition, tmp, None)
+                    check_bounds = name != 'sunk'
+                    baseline = generate(meshes, config, engine, definition, tmp, None, check_model_bounds=check_bounds)
                     raft_only_runs.clear()
-                    plan = generate(meshes, config, engine, definition, tmp, None, include_diagnostics=False)
-                    self.assertEqual(raft_only_runs, [0], 'case must exercise the native raft-only output')
+                    plan = generate(meshes, config, engine, definition, tmp, None, include_diagnostics=False,
+                                    check_model_bounds=check_bounds)
+                    self.assertEqual(raft_only_runs, [0])
+                    if support:
+                        options = dict(include_diagnostics=False, reuse_verified_inputs=True, check_model_bounds=False)
+                        generate(meshes[:-1], config, engine, definition, tmp, None, raft_slice_cache='write', **options)
+                        cached = generate(meshes, config, engine, definition, tmp, None, raft_slice_cache='read', **options)
+                        self.assertEqual(cache_hits, [True])
+                        self.assertEqual((cached['schedule'], cached['layers']), (plan['schedule'], plan['layers']))
                     self.assertEqual(baseline['schedule'], plan['schedule'])
                     self.assertEqual(len(baseline['layers']), len(plan['layers']))
                     for expected, actual in zip(baseline['layers'], plan['layers']):

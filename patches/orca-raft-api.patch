@@ -690,7 +690,7 @@ index c3d4b99d..2b7a6a0d 100644
  
          firstLayerObjSliceByVolume = m_shared_object->firstLayerObjSlice();
          firstLayerObjSliceByGroups = m_shared_object->firstLayerObjGroups();
-@@ -3321,18 +3326,333 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
+@@ -3321,18 +3326,340 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
      return objectExtruderMap;
  }
  
@@ -796,18 +796,24 @@ index c3d4b99d..2b7a6a0d 100644
 +    return TriangleMesh(std::move(mesh));
 +}
 +
-+static void validate_raft_support_contact(const Print &print, const ExPolygons &foundations)
++static ExPolygons raft_top_material(const Print &print, const Point &shift)
 +{
-+    if (foundations.empty())
-+        return;
 +    Polygons top_beads;
++    size_t path_count = 0;
 +    for (const ExternalRaftPath &path : print.external_raft_plan()->layers.back().paths) {
++        if (path_count++ % 64 == 0)
++            if (print.canceled()) throw CanceledException();
 +        Polyline line;
 +        for (const auto &point : path.points)
-+            line.points.emplace_back(scale_(point[0]), scale_(point[1]));
++            line.points.emplace_back(scale_(point[0]) - shift.x(), scale_(point[1]) - shift.y());
 +        polygons_append(top_beads, offset(line, float(scale_(path.width / 2.)), DefaultLineJoinType, DefaultLineMiterLimit, etOpenRound));
 +    }
-+    const ExPolygons top_material = union_ex(top_beads);
++    if (print.canceled()) throw CanceledException();
++    return union_ex(top_beads);
++}
++
++static void validate_raft_support_contact(const Print &print, const ExPolygons &foundations, const ExPolygons &top_material)
++{
 +    std::vector<BoundingBox> top_bounds;
 +    top_bounds.reserve(top_material.size());
 +    for (const ExPolygon &polygon : top_material)
@@ -844,21 +850,22 @@ index c3d4b99d..2b7a6a0d 100644
 +    this->throw_if_canceled();
 +    if (!m_preparing_external_raft || !m_external_raft_plan)
 +        throw SlicingError("External raft: replacement is only available after support generation");
-+    this->validate_external_raft_plan(plan);
 +    const ExternalRaftPlan &previous = *m_external_raft_plan;
 +    if (previous.airgap != plan.airgap || previous.overlap != plan.overlap ||
 +        previous.first_model_height != plan.first_model_height || previous.model_layer_height != plan.model_layer_height ||
++        previous.interface_z_offset != plan.interface_z_offset || previous.surface_z_offset != plan.surface_z_offset ||
 +        previous.base_heights != plan.base_heights || previous.interface_heights != plan.interface_heights ||
 +        previous.surface_heights != plan.surface_heights || previous.layers.size() != plan.layers.size() ||
 +        !std::equal(previous.layers.begin(), previous.layers.end(), plan.layers.begin(),
 +                    [](const ExternalRaftLayer &a, const ExternalRaftLayer &b) { return a.z == b.z && a.height == b.height; }))
 +        throw SlicingError("External raft: the support footprint changed the installed layer schedule");
++    this->validate_external_raft_plan(plan, true, false);
 +    m_external_raft_plan = std::make_shared<const ExternalRaftPlan>(std::move(plan));
 +    for (PrintObject *object : m_objects)
 +        object->m_external_raft_plan = m_external_raft_plan;
 +}
 +
-+void Print::validate_external_raft_plan(const ExternalRaftPlan &plan, bool validate_geometry) const
++void Print::validate_external_raft_plan(const ExternalRaftPlan &plan, bool validate_geometry, bool validate_model_height) const
 +{
 +    if (m_objects.empty() ||
 +        m_plate_index != 0 || !m_origin.isZero() || m_config.nozzle_diameter.size() != 1 ||
@@ -897,10 +904,10 @@ index c3d4b99d..2b7a6a0d 100644
 +            !close(plan.first_model_height, params.first_object_layer_height) ||
 +            !close(plan.model_layer_height, params.layer_height) ||
 +            !close(plan.model_layer_height, object->config().layer_height.value) ||
-+            std::any_of(object->instances().begin(), object->instances().end(), [&](const auto &instance) {
++            (validate_model_height && std::any_of(object->instances().begin(), object->instances().end(), [&](const auto &instance) {
 +                return object->model_object()->instance_bounding_box(*instance.model_instance).max.z() +
 +                    plan.raft_height() + plan.airgap + z_offset > m_config.printable_height.value;
-+            }))
++            })))
 +            throw SlicingError("External raft: plan does not match the print configuration or height");
 +    }
 +    if (m_config.printable_area.values.size() < 3)
@@ -1024,7 +1031,7 @@ index c3d4b99d..2b7a6a0d 100644
      name_tbb_thread_pool_threads_set_locale();
  
      // IMEX firmware-managed zones: settle the emission-frame shift from the applied config
-@@ -3344,6 +3637,36 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3344,6 +3644,36 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
      if (m_objects.empty())
          return;
  
@@ -1051,8 +1058,8 @@ index c3d4b99d..2b7a6a0d 100644
 +    if (m_external_raft_plan) {
 +            if (use_cache)
 +                throw SlicingError("External raft: cached slicing is unsupported");
-+            this->validate_external_raft_plan(*m_external_raft_plan,
-+                !preparing_raft || m_external_raft_plan == previous_raft_plan);
++            const bool recheck_plan = preparing_raft && m_external_raft_plan == previous_raft_plan;
++            this->validate_external_raft_plan(*m_external_raft_plan, recheck_plan, recheck_plan);
 +            const StringObjectException error = this->validate();
 +            if (!error.string.empty())
 +                throw SlicingError(error.string);
@@ -1061,7 +1068,7 @@ index c3d4b99d..2b7a6a0d 100644
      // Belt purge prism: _plan_belt_purge() (psWipeTower) truncates the prism's
      // layers and drops its unclaimed fills, stashing both so a replan can undo
      // them. The object steps below regenerate per-layer content over m_layers
-@@ -3515,6 +3837,21 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3515,6 +3844,21 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
                  if (obj->set_started(posSlice)) obj->set_done(posSlice);   // shared/duplicate — no hook
              }
          }
@@ -1083,11 +1090,13 @@ index c3d4b99d..2b7a6a0d 100644
          for (PrintObject *obj : m_objects) {
              if (need_slicing_objects.count(obj) != 0) {
                  const bool was_done = obj->is_step_done(posPerimeters);
-@@ -3667,6 +4004,33 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
+@@ -3667,6 +4011,42 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
  
  
  
 +    if (m_external_raft_plan && !this->is_step_done(psWipeTower)) {
++        ExPolygons top_material;
++        bool has_top_material = false;
 +        if (std::any_of(m_objects.begin(), m_objects.end(), [](const PrintObject *object) { return object->has_support(); })) {
 +            ExPolygons foundations;
 +            {
@@ -1109,15 +1118,22 @@ index c3d4b99d..2b7a6a0d 100644
 +            }
 +            run_pipeline_hook(SlicingPipelineStepPlugin::psFinalizeRaft, nullptr);
 +            this->throw_if_canceled();
-+            validate_raft_support_contact(*this, foundations);
++            if (!foundations.empty()) {
++                const Point shift = m_objects.front()->instances().front().shift_without_plate_offset();
++                top_material = raft_top_material(*this, shift);
++                ExPolygons placed_top_material = top_material;
++                translate(placed_top_material, shift);
++                validate_raft_support_contact(*this, foundations, placed_top_material);
++                has_top_material = true;
++            }
 +        }
-+        m_objects.front()->install_external_raft_layers();
++        m_objects.front()->install_external_raft_layers(has_top_material ? &top_material : nullptr);
 +    }
 +
      if (this->set_started(psWipeTower)) {
          {
              std::vector<std::set<int>> geometric_unprintables(m_config.nozzle_diameter.size());
-@@ -4139,6 +4495,7 @@ void Print::_make_skirt()
+@@ -4139,6 +4511,7 @@ void Print::_make_skirt()
      // Orca: Build one local occupied hull per object from object/support
      // geometry up to skirt height. Instances translate this hull later.
      std::vector<ObjectSkirtHull> object_convex_hulls;
@@ -1125,7 +1141,7 @@ index c3d4b99d..2b7a6a0d 100644
      for (PrintObject *object : m_objects) {
          Points object_points;
          // Get object layers up to skirt_height_z.
-@@ -4153,7 +4510,14 @@ void Print::_make_skirt()
+@@ -4153,7 +4526,14 @@ void Print::_make_skirt()
          for (const SupportLayer *layer : object->support_layers()) {
              if (generate_skirt && layer->print_z > skirt_height_z)
                  break;
@@ -1141,7 +1157,7 @@ index c3d4b99d..2b7a6a0d 100644
          }
  
          object_convex_hulls.push_back({ object, Slic3r::Geometry::convex_hull(object_points) });
-@@ -4267,6 +4631,8 @@ void Print::_make_skirt()
+@@ -4267,6 +4647,8 @@ void Print::_make_skirt()
                  Points copy_points = object_hull.hull.points;
                  for (Point &pt : copy_points)
                      pt += instance.shift;
@@ -1150,7 +1166,7 @@ index c3d4b99d..2b7a6a0d 100644
                  if (copy_points.size() < 3)
                      continue;
  
-@@ -4522,7 +4888,7 @@ Polygons Print::first_layer_islands() const
+@@ -4522,7 +4904,7 @@ Polygons Print::first_layer_islands() const
          Polygons object_islands;
          for (ExPolygon &expoly : object->m_layers.front()->lslices)
              object_islands.push_back(expoly.contour);
@@ -1159,7 +1175,7 @@ index c3d4b99d..2b7a6a0d 100644
              if (object->support_layers().front()->support_type==stInnerNormal)
                  object->support_layers().front()->support_fills.polygons_covered_by_spacing(object_islands, float(SCALED_EPSILON));
              else if(object->support_layers().front()->support_type==stInnerTree) {
-@@ -4536,6 +4902,14 @@ Polygons Print::first_layer_islands() const
+@@ -4536,6 +4918,14 @@ Polygons Print::first_layer_islands() const
                  islands.push_back(poly);
                  islands.back().translate(instance.shift);
              }
@@ -1209,7 +1225,7 @@ index 76c1ae7a..ea9f2ed0 100644
      void discover_horizontal_shells();
      void combine_infill();
      void _generate_support_material();
-+    void install_external_raft_layers();
++    void install_external_raft_layers(const ExPolygons *top_material);
      FillAdaptive::RegionOctrees prepare_adaptive_infill_data(
          const std::vector<std::pair<const Surface*, const Layer*>>& surfaces_w_layer) const;
      FillLightning::GeneratorPtr prepare_lightning_infill_data();
@@ -1237,7 +1253,7 @@ index 76c1ae7a..ea9f2ed0 100644
  private:
      //BBS
      static StringObjectException check_multi_filament_valid(const Print &print);
-+    void                validate_external_raft_plan(const ExternalRaftPlan &plan, bool validate_geometry = true) const;
++    void                validate_external_raft_plan(const ExternalRaftPlan &plan, bool validate_geometry = true, bool validate_model_height = true) const;
  
      bool                has_tpu_filament() const;
      bool                invalidate_state_by_config_options(const ConfigOptionResolver &new_config, const std::vector<t_config_option_key> &opt_keys);
@@ -1390,11 +1406,11 @@ index 2d6d200e..a397441a 100644
  
          m_print->set_status(71, L("Detect overhangs for auto-lift"));
  
-@@ -959,12 +962,76 @@ void PrintObject::detect_overhangs_for_lift()
+@@ -959,12 +962,77 @@ void PrintObject::detect_overhangs_for_lift()
      }
  }
  
-+void PrintObject::install_external_raft_layers()
++void PrintObject::install_external_raft_layers(const ExPolygons *top_material)
 +{
 +    if (m_external_raft_plan && this == m_print->objects().front()) {
 +            using OwnedSupportLayer = std::unique_ptr<SupportLayer, void (*)(SupportLayer *)>;
@@ -1417,7 +1433,8 @@ index 2d6d200e..a397441a 100644
 +                    Polyline line;
 +                    for (const auto &point : source_path.points)
 +                        line.points.emplace_back(scale_(point[0]) - shift.x(), scale_(point[1]) - shift.y());
-+                    polygons_append(beads, offset(line, float(scale_(source_path.width / 2.)), DefaultLineJoinType, DefaultLineMiterLimit, etOpenRound));
++                    if (!top_material || id + 1 != m_external_raft_plan->layers.size())
++                        polygons_append(beads, offset(line, float(scale_(source_path.width / 2.)), DefaultLineJoinType, DefaultLineMiterLimit, etOpenRound));
 +                    ExtrusionPath path(erSupportMaterial, source_path.mm3_per_mm, float(source_path.width), float(source.height));
 +                    path.polyline = Polyline3(line);
 +                    path.external_final_volume = true;
@@ -1426,7 +1443,7 @@ index 2d6d200e..a397441a 100644
 +                    layer->support_fills.append(std::move(path));
 +                }
 +                this->throw_if_canceled();
-+                layer->support_islands = union_ex(beads);
++                layer->support_islands = top_material && id + 1 == m_external_raft_plan->layers.size() ? *top_material : union_ex(beads);
 +                this->throw_if_canceled();
 +                layer->lslices = layer->support_islands;
 +                for (const ExPolygon &island : layer->lslices)
@@ -1468,7 +1485,7 @@ index 2d6d200e..a397441a 100644
              // BBS: pop a warning if objects have significant amount of overhangs but support material is not enabled
              // Note: we also need to pop warning if support is disabled and only raft is enabled
              m_print->set_status(50, L("Checking support necessity"));
-@@ -1101,7 +1168,8 @@ void PrintObject::simplify_extrusion_path()
+@@ -1101,7 +1169,8 @@ void PrintObject::simplify_extrusion_path()
              [this](const tbb::blocked_range<size_t>& range) {
                  for (size_t layer_idx = range.begin(); layer_idx < range.end(); ++ layer_idx) {
                      m_print->throw_if_canceled();
@@ -1478,7 +1495,7 @@ index 2d6d200e..a397441a 100644
                  }
              }
          );
-@@ -4464,7 +4532,9 @@ void PrintObject::update_slicing_parameters()
+@@ -4464,7 +4533,9 @@ void PrintObject::update_slicing_parameters()
  {
      // Orca: updated function call for XYZ shrinkage compensation
      if (!m_slicing_params.valid) {
@@ -1489,7 +1506,7 @@ index 2d6d200e..a397441a 100644
            BeltTransformPipeline::BeltFloorParams belt_floor;
            const auto &pcfg = this->print()->config();
            const Vec3d shrinkage_compensation = this->print()->shrinkage_compensation();
-@@ -4488,6 +4558,21 @@ void PrintObject::update_slicing_parameters()
+@@ -4488,6 +4559,21 @@ void PrintObject::update_slicing_parameters()
            }
            m_slicing_params = SlicingParameters::create_from_config(pcfg, m_config, object_height,
                                                                     this->object_extruders(), shrinkage_compensation);
@@ -1511,7 +1528,7 @@ index 2d6d200e..a397441a 100644
            // Populate belt floor parameters into slicing params for support clipping.
            m_slicing_params.belt_floor_shear_factor = belt_floor.shear_factor;
            m_slicing_params.belt_floor_from_axis    = belt_floor.from_axis;
-@@ -5087,6 +5172,36 @@ void PrintObject::combine_infill()
+@@ -5087,6 +5173,36 @@ void PrintObject::combine_infill()
  
  void PrintObject::_generate_support_material()
  {
@@ -1548,7 +1565,7 @@ index 2d6d200e..a397441a 100644
      if (is_tree(m_config.support_type.value)) {
          TreeSupport tree_support(*this, m_slicing_params);
          tree_support.throw_on_cancel = [this]() { this->throw_if_canceled(); };
-@@ -5144,7 +5259,12 @@ void PrintObject::_generate_support_material()
+@@ -5144,7 +5260,12 @@ void PrintObject::_generate_support_material()
                  sl->print_z += m_belt_global_z_offset;
          }
      }

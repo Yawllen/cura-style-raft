@@ -158,13 +158,16 @@ class AdapterTests(unittest.TestCase):
             observed["machine"] = machine
             return object()
         def fake_generate(paths, config, engine, definition, work, output, cancelled, *,
-                          include_diagnostics, reuse_verified_inputs, check_model_bounds):
+                          include_diagnostics, reuse_verified_inputs, check_model_bounds,
+                          trusted_stl_stamps, raft_slice_cache):
             self.assertEqual(work.parent, self.storage)
             self.assertTrue(work.is_dir())
             self.assertIsNone(output)
             self.assertFalse(include_diagnostics)
             self.assertFalse(reuse_verified_inputs)
             self.assertFalse(check_model_bounds)
+            self.assertEqual(trusted_stl_stamps, {})
+            self.assertIsNone(raft_slice_cache)
             data = paths[0].read_bytes()
             observed["triangle"] = struct.unpack("<12fH", data[84:])
             return {"schema": "cura-raft/v1", "schedule": {}, "layers": [], "provenance": {},
@@ -246,11 +249,17 @@ class AdapterTests(unittest.TestCase):
         config = types.SimpleNamespace(settings={"layer_height_0": .2, "layer_height": .15})
         plan = {"schema": "cura-raft/v1", "schedule": {}, "layers": [], "provenance": {}}
         inputs = []
+        trusted_inputs = []
+        cache_modes = []
+        self.ctx.obj.values = self.ctx.obj.values | {"enable_support": "1"}
 
         def fake_generate(paths, config, engine, definition, work, output, **kwargs):
             self.assertTrue(kwargs["reuse_verified_inputs"])
             self.assertFalse(kwargs["include_diagnostics"])
             inputs.append((work, [path.read_bytes() for path in paths]))
+            trusted_inputs.append({Path(path).name: stamp
+                                  for path, stamp in kwargs["trusted_stl_stamps"].items()})
+            cache_modes.append(kwargs["raft_slice_cache"])
             return plan
 
         with patch.object(plugin, "reference_config", return_value=config), \
@@ -262,6 +271,10 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(inputs, [(first, [b"original model"]),
                                   (first, [b"original model", b"first supports"]),
                                   (second, [b"new model", b"second supports"])])
+        self.assertEqual([set(stamps) for stamps in trusted_inputs],
+                         [{"model-0.stl"}, {"support-footprint.stl"},
+                          {"model-0.stl", "support-footprint.stl"}])
+        self.assertEqual(cache_modes, ["write", "read", "read"])
         self.assertEqual(self.ctx.installed, [plan])
         self.assertEqual(self.ctx.finalize_raft.call_count, 2)
         self.storage_api.assert_not_called()
