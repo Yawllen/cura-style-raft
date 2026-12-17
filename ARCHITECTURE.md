@@ -45,7 +45,7 @@ Z(n) = R + airgap + first_model_height + n × model_layer_height − overlap, n 
 
 ## Ограничение API Orca
 
-База патча — OrcaSlicer `v2.5.3`, коммит `40c05129f566f3aef354ef4f9a6b3761fc678365`. В исходном `PluginHostSlicing.cpp` высоты `Layer` и дерево экструзий доступны только для чтения. `posSlice` вызывается после `PrintObject::slice`. Параметры слоёв к этому моменту уже использованы в `Print::apply` и проверке печати.
+Целевая база патча — OrcaSlicer `v2.5.4`, коммит `74449c731fb5ebcbb13dd950aa2016feef83a76c`. В исходном `PluginHostSlicing.cpp` высоты `Layer` и дерево экструзий доступны только для чтения. `posSlice` вызывается после `PrintObject::slice`. Параметры слоёв к этому моменту уже использованы в `Print::apply` и проверке печати.
 
 Без расширения ядра устанавливаемый Python-плагин не может корректно добавить эти слои. Обычный CLI также не инициализирует Python PluginManager: этот путь находится в GUI. Успех запуска CLI сам по себе не проверяет плагин.
 
@@ -65,7 +65,7 @@ Orca строит штатные поддержки в системе коорд
 
 ## Версии и источники
 
-- [OrcaSlicer 2.5.3](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.3).
+- [OrcaSlicer 2.5.4](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.4).
 - [CuraEngine: tag 5.13.0](https://github.com/Ultimaker/CuraEngine/tree/636f9608621fd1d6c1b75ad2a969de53beabfbc6).
 - [Cura: tag 5.13.0](https://github.com/Ultimaker/Cura/tree/1fb8a7610460e03ec62da950d1c173a249b23b59).
 - [Официальный бинарный выпуск Cura 5.13.0](https://github.com/Ultimaker/Cura/releases/tag/5.13.0).

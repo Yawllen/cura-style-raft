@@ -1,7 +1,7 @@
 {
   "orca": {
-    "tag": "v2.5.3",
-    "sha": "40c05129f566f3aef354ef4f9a6b3761fc678365",
+    "tag": "v2.5.4",
+    "sha": "74449c731fb5ebcbb13dd950aa2016feef83a76c",
     "patch_branch": "cura-raft-api",
     "compiled": true,
     "wheel_install_and_slicing_verified": true

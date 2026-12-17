@@ -37,5 +37,5 @@ class DefinitionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'fdmprinter.def.json'
             path.write_bytes(DEFINITION.read_bytes() + b' ')
-            with self.assertRaisesRegex(ValueError, 'pinned Cura'):
+            with self.assertRaisesRegex(ValueError, 'не соответствует версии Cura'):
                 reference_config(path, MACHINE)

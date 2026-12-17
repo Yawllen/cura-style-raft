@@ -18,12 +18,12 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
     """Resolve the pinned Cura 5.13 definition for one extruder; never eval code."""
     raw = Path(definition_path).read_bytes()
     if hashlib.sha256(raw).hexdigest() != _PINNED_SHA256:
-        raise ValueError('definition does not match the pinned Cura 5.13 definition')
+        raise ValueError('Файл настроек принтера не соответствует версии Cura 5.13')
     definition = json.loads(raw)
     extruder_path = Path(extruder_definition_path) if extruder_definition_path else Path(definition_path).with_name('fdmextruder.def.json')
     extruder_raw = extruder_path.read_bytes()
     if hashlib.sha256(extruder_raw).hexdigest() != _PINNED_EXTRUDER_SHA256:
-        raise ValueError('extruder definition does not match the pinned Cura 5.13 definition')
+        raise ValueError('Файл настроек экструдера не соответствует версии Cura 5.13')
     extruder_definition = json.loads(extruder_raw)
     entries = {}
 
@@ -46,9 +46,9 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
         if name in values:
             return values[name]
         if name in active:
-            raise ValueError(f'cyclic setting: {name}')
+            raise ValueError(f'Циклическая зависимость параметра {name}')
         if name not in entries:
-            raise ValueError(f'unknown setting: {name}')
+            raise ValueError(f'Неизвестный параметр {name}')
         entry = entries[name]
         active.add(name)
         try:
@@ -58,9 +58,9 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
             elif 'default_value' in entry:
                 value = entry['default_value']
             else:
-                raise ValueError(f'no value for setting: {name}')
+                raise ValueError(f'Не задано значение параметра {name}')
             if isinstance(value, float) and not math.isfinite(value):
-                raise ValueError(f'non-finite value for setting: {name}')
+                raise ValueError(f'Значение параметра {name} должно быть конечным')
             values[name] = value
             return value
         finally:
@@ -100,10 +100,10 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
         if isinstance(node, ast.GeneratorExp) and len(node.generators) == 1:
             gen = node.generators[0]
             if not isinstance(gen.target, ast.Name) or gen.ifs or gen.is_async:
-                raise ValueError('unsupported comprehension')
+                raise ValueError('Неподдерживаемое выражение генератора')
             name = gen.target.id
             if name in local_names:
-                raise ValueError('nested comprehension variable')
+                raise ValueError('Вложенная переменная генератора не поддерживается')
             result = []
             try:
                 for value in evaluate(gen.iter):
@@ -134,7 +134,7 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
             for op, right_node in zip(node.ops, node.comparators):
                 right = evaluate(right_node)
                 if type(op) not in _OPS:
-                    raise ValueError('unsupported comparison')
+                    raise ValueError('Неподдерживаемая операция сравнения')
                 if not _OPS[type(op)](left, right):
                     return False
                 left = right
@@ -151,7 +151,7 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
                             and node.keywords[0].value.attr == 'index'):
                         order = evaluate(node.keywords[0].value.value)
                         return min(*args, key=order.index)
-                    raise ValueError('unsupported keyword argument')
+                    raise ValueError('Именованный аргумент не поддерживается')
                 if name in ('resolveOrValue', 'extruderValues') and len(args) == 1 and isinstance(args[0], str):
                     value = global_get(args[0]) if name == 'resolveOrValue' else get(args[0])
                     return [value] if name == 'extruderValues' else value
@@ -171,7 +171,7 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
                 functions = {'ceil': math.ceil, 'floor': math.floor, 'tan': math.tan, 'radians': math.radians}
                 if node.func.attr in functions:
                     return functions[node.func.attr](*(evaluate(x) for x in node.args))
-        raise ValueError(f'unsupported expression: {ast.dump(node, include_attributes=False)}')
+        raise ValueError(f'Неподдерживаемое выражение {ast.dump(node, include_attributes=False)}')
 
     failures = {}
     for name in entries:
@@ -180,7 +180,7 @@ def resolve_definition(definition_path, overrides, extruder_definition_path=None
         except (ValueError, TypeError, ArithmeticError, SyntaxError) as exc:
             failures[name] = str(exc)
     if failures:
-        raise ValueError('unresolved settings; supply explicit overrides: ' + '; '.join(f'{k}: {v}' for k, v in failures.items()))
+        raise ValueError('Задайте значения параметров вручную — ' + '; '.join(f'{k}: {v}' for k, v in failures.items()))
     return {name: global_get(name) for name in entries}
 
 
@@ -188,7 +188,7 @@ def check_resolved(definition_path, settings):
     with open(definition_path, encoding='utf-8') as source:
         definition = json.load(source)
     if definition.get('inherits'):
-        raise ValueError('inherited definitions are not supported; supply a flattened definition')
+        raise ValueError('Укажите файл настроек без наследования')
     required = set()
 
     def visit(nodes):
@@ -200,11 +200,11 @@ def check_resolved(definition_path, settings):
     visit(definition.get('settings', {}))
     missing = required.difference(settings)
     if missing:
-        raise ValueError('unresolved Cura settings: ' + ', '.join(sorted(missing)))
+        raise ValueError('Не удалось определить параметры Cura — ' + ', '.join(sorted(missing)))
     for name, value in settings.items():
         if not isinstance(name, str) or not name.replace('_', '').isalnum():
-            raise ValueError('invalid setting name')
+            raise ValueError('Недопустимое имя параметра')
         if not isinstance(value, (str, int, float, bool, list)):
-            raise ValueError(f'unsupported value for {name}')
+            raise ValueError(f'Неподдерживаемое значение параметра {name}')
         if isinstance(value, float) and not math.isfinite(value):
-            raise ValueError(f'non-finite setting {name}')
+            raise ValueError(f'Значение параметра {name} должно быть конечным')

@@ -8,7 +8,7 @@ _SAFE_M = {"M104", "M105", "M106", "M107", "M109", "M140", "M190", "M204", "M205
 
 def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raft_only=False):
     if raft_only and include_diagnostics:
-        raise ValueError('raft-only extraction cannot include diagnostics')
+        raise ValueError('Режим извлечения только подложки несовместим с диагностикой')
     s = config.settings
     schedule = config.schedule()
     layers = []
@@ -48,35 +48,35 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
     with open(path, 'r', encoding='utf-8') as source:
         for line_no, line in enumerate(source, 1):
             if line_no % 1024 == 1 and cancelled and cancelled():
-                raise RuntimeError('CuraEngine extraction cancelled')
+                raise RuntimeError('Извлечение данных подложки отменено')
             if line_no == 1:
                 # Avoid loading a codec and writing its bytecode inside Orca's plugin audit scope.
                 line = line.removeprefix('\ufeff')
                 header_checked = True
                 if raft_only and line.rstrip('\n') != ';CURA_RAFT_PLAN:1':
-                    raise ValueError('missing raft-only plan header')
+                    raise ValueError('В заголовке G-code нет признака режима только подложки')
             line = line.strip()
             if line.startswith(';LAYER_COUNT:'):
                 try:
                     layer_count = int(line[13:])
                 except ValueError as exc:
-                    raise ValueError(f'invalid layer count at line {line_no}') from exc
+                    raise ValueError(f'Некорректное число слоёв в строке {line_no}') from exc
                 if layer_count < 1:
-                    raise ValueError('invalid model layer count')
+                    raise ValueError('Некорректное число слоёв модели')
                 continue
             if line.startswith(';LAYER:'):
                 try:
                     new_tag = int(line[7:])
                 except ValueError as exc:
-                    raise ValueError(f'invalid layer at line {line_no}') from exc
+                    raise ValueError(f'Некорректный номер слоя в строке {line_no}') from exc
                 if previous_tag is not None and new_tag <= previous_tag:
-                    raise ValueError(f'nonmonotonic layer at line {line_no}')
+                    raise ValueError(f'Номера слоёв идут не по порядку в строке {line_no}')
                 if raft_only and new_tag >= 0:
-                    raise ValueError(f'model layer in raft-only plan at line {line_no}')
+                    raise ValueError(f'В плане только подложки обнаружен слой модели в строке {line_no}')
                 tag = previous_tag = new_tag
                 if first_tag is None:
                     if tag >= 0:
-                        raise ValueError('missing negative raft layers')
+                        raise ValueError('В плане отсутствуют отрицательные номера слоёв подложки')
                     first_tag = tag
                 if 0 <= tag < 3:
                     seen_model_layers.add(tag)
@@ -102,24 +102,24 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
                 words = _WORD.findall(raw_factor)
                 if (_WORD.sub('', raw_factor).strip() or len(words) != 1 or words[0][0] != 'S'
                         or float(words[0][1]) != 100):
-                    raise ValueError(f'unsupported firmware factor at line {line_no}')
+                    raise ValueError(f'Неподдерживаемый коэффициент прошивки в строке {line_no}')
                 continue
             if command in _SAFE_M:
                 continue
             if command == 'T0':
                 continue
             if command not in ('G0', 'G1', 'G92'):
-                raise ValueError(f'unsupported command {command} at line {line_no}')
+                raise ValueError(f'Неподдерживаемая команда {command} в строке {line_no}')
             raw = parts[1] if len(parts) > 1 else ''
             words = _WORD.findall(raw)
             if _WORD.sub('', raw).strip() or len({key for key, _ in words}) != len(words):
-                raise ValueError(f'invalid motion at line {line_no}')
+                raise ValueError(f'Некорректная команда перемещения в строке {line_no}')
             values = {key: float(value) for key, value in words}
             if any(not math.isfinite(v) for v in values.values()) or set(values) - set('XYZEF'):
-                raise ValueError(f'unsupported motion parameter at line {line_no}')
+                raise ValueError(f'Неподдерживаемый параметр перемещения в строке {line_no}')
             if command == 'G92':
                 if 'F' in values or not values:
-                    raise ValueError(f'invalid G92 at line {line_no}')
+                    raise ValueError(f'Некорректная команда G92 в строке {line_no}')
                 for axis in 'XYZ':
                     if axis in values:
                         offsets[axis] = xyz[axis] - values[axis]
@@ -128,7 +128,7 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
                 continue
             if 'F' in values:
                 if values['F'] <= 0:
-                    raise ValueError(f'invalid feedrate at line {line_no}')
+                    raise ValueError(f'Некорректная скорость подачи в строке {line_no}')
                 feed = values['F'] / 60
             start = xyz.copy()
             for axis in 'XYZ':
@@ -136,13 +136,13 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
                     xyz[axis] = values[axis] + offsets[axis] if absolute_xyz else xyz[axis] + values[axis]
             for point in (start, xyz):
                 if not (0 <= point['X'] <= s['machine_width'] and 0 <= point['Y'] <= s['machine_depth'] and 0 <= point['Z'] <= s['machine_height']):
-                    raise ValueError(f'motion outside bed at line {line_no}')
+                    raise ValueError(f'Перемещение выходит за пределы стола в строке {line_no}')
             delta_e = 0.0
             if 'E' in values:
                 delta_e = values['E'] - e if absolute_e else values['E']
                 e = values['E'] if absolute_e else e + values['E']
             if command == 'G0' and delta_e > 1e-8:
-                raise ValueError(f'extrusion on G0 at line {line_no}')
+                raise ValueError(f'Экструзия указана для команды G0 в строке {line_no}')
             length = math.dist((start['X'], start['Y']), (xyz['X'], xyz['Y']))
             if delta_e < 0:
                 debt -= delta_e
@@ -152,24 +152,24 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
                 debt -= unretract
                 deposited = delta_e - unretract
                 if length > 1e-8 and unretract > 1e-8 and deposited > 1e-8:
-                    raise ValueError(f'ambiguous moving unretraction at line {line_no}')
+                    raise ValueError(f'Неоднозначное перемещение при отмене ретракта в строке {line_no}')
             volume = deposited * area
             if volume > 1e-8 and (length <= 1e-8 or abs(start['Z'] - xyz['Z']) > 0.002):
-                raise ValueError(f'unsupported prime or nonplanar extrusion at line {line_no}')
+                raise ValueError(f'Неподдерживаемая продувка или неплоская экструзия в строке {line_no}')
             if tag is None:
                 if volume > 1e-8:
-                    raise ValueError('deposition before first layer')
+                    raise ValueError('Экструзия обнаружена до первого слоя')
                 continue
             index = tag - first_tag
             if volume > 1e-8:
                 if feed is None:
-                    raise ValueError(f'unknown extrusion feedrate at line {line_no}')
+                    raise ValueError(f'Не задана скорость экструзии в строке {line_no}')
                 if tag < 0:
                     if index >= len(layers):
-                        raise ValueError('deposition in a filler layer is unsupported')
+                        raise ValueError('Экструзия во вспомогательном слое не поддерживается')
                     layer = layers[index]
                     if abs(xyz['Z'] - layer['z']) > 0.002:
-                        raise ValueError(f'unexpected raft Z at line {line_no}')
+                        raise ValueError(f'Неожиданная высота Z подложки в строке {line_no}')
                     width = volume / length / layer['height']
                     layer['paths'].append({'points': [[start['X'], start['Y']], [xyz['X'], xyz['Y']]],
                                            'width': width, 'mm3_per_mm': volume / length, 'speed_mm_s': feed})
@@ -177,7 +177,7 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
                 elif tag < 3:
                     target_z = model_z[tag] if model is None else model[str(tag)]['z']
                     if abs(xyz['Z'] - target_z) > 0.002:
-                        raise ValueError(f'unexpected model Z at line {line_no}')
+                        raise ValueError(f'Неожиданная высота Z модели в строке {line_no}')
                     deposited_model_layers.add(tag)
                     if model is not None:
                         target = model[str(tag)]
@@ -192,21 +192,21 @@ def extract_gcode(path, config, cancelled=None, *, include_diagnostics=True, raf
                                'kind': ('deposit' if volume > 1e-8 else 'retract' if delta_e < -1e-8
                                         else 'unretract' if delta_e > 1e-8 else 'travel')})
     if raft_only and not header_checked:
-        raise ValueError('missing raft-only plan header')
+        raise ValueError('В заголовке G-code нет признака режима только подложки')
     if first_tag is None or any(not layer['paths'] for layer in layers):
-        raise ValueError('incomplete raft extrusion')
+        raise ValueError('Экструзия подложки не завершена')
     if not raft_only:
         expected_count = (min(3, layer_count) if layer_count is not None
                           else min(3, (highest_model_tag if highest_model_tag is not None else -1) + 1))
         if expected_count < 1 or not all(i in seen_model_layers and i in deposited_model_layers
                                          for i in range(expected_count)):
-            raise ValueError('initial model layers are incomplete')
+            raise ValueError('Начальные слои модели не завершены')
     if cancelled and cancelled():
-        raise RuntimeError('CuraEngine extraction cancelled')
+        raise RuntimeError('Извлечение данных подложки отменено')
     if last_raft_deposit_line is None or (not raft_only and first_model_deposit_line is None):
-        raise ValueError('invalid raft to model transition')
+        raise ValueError('Некорректный переход от подложки к модели')
     if not raft_only and first_model_deposit_line <= last_raft_deposit_line:
-        raise ValueError('invalid raft to model transition')
+        raise ValueError('Некорректный переход от подложки к модели')
     result = {'schema': 'cura-raft/v1', 'schedule': schedule, 'layers': layers,
               'provenance': {'engine': 'CuraEngine 5.13.0', 'width': 'measured volume / length / height',
                              'coordinates': 'plate-local-mm',

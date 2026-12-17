@@ -130,6 +130,13 @@ class AdapterTests(unittest.TestCase):
                             plugin._prepare(self.ctx, self.options)
                     self.assertEqual(self.ctx.installed, [])
 
+    def test_precise_z_reports_the_conflicting_setting_before_slicing(self):
+        self.ctx.obj.values = dict(self.ctx.obj.values, precise_z_height="1")
+        with patch.object(plugin, "generate", side_effect=AssertionError("backend used")):
+            with self.assertRaisesRegex(ValueError, "Точная высота по Z.*precise_z_height"):
+                plugin._prepare(self.ctx, self.options)
+        self.assertEqual(self.ctx.installed, [])
+
     def test_reference_rejects_different_layer_height(self):
         self.ctx.obj.values = dict(self.ctx.obj.values, layer_height="0.2")
         with self.assertRaisesRegex(ValueError, "0.15"):
@@ -137,7 +144,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_missing_native_api_is_clear(self):
         self.ctx.install_raft = None
-        with self.assertRaisesRegex(ValueError, "Patched OrcaSlicer"):
+        with self.assertRaisesRegex(ValueError, "OrcaSlicer.*внешней подложки"):
             plugin._prepare(self.ctx, self.options)
 
     def test_missing_print_object_mesh_binding_is_rejected_at_registration(self):
@@ -149,7 +156,7 @@ class AdapterTests(unittest.TestCase):
              patch.object(orca, "slicing", types.SimpleNamespace(
                  Step=types.SimpleNamespace(psPrepareRaft=1, psFinalizeRaft=2),
                  SlicingPipelineContext=type("Context", (), {"external_raft_api": 3, "install_raft": lambda self, plan: None}))):
-            with self.assertRaisesRegex(RuntimeError, "matching OrcaSlicer Cura Raft build"):
+            with self.assertRaisesRegex(RuntimeError, "совместимая сборка OrcaSlicer"):
                 entry.CuraRaftPackage().register_capabilities()
 
     def test_machine_and_transformed_mesh_are_passed_to_backend(self):
@@ -284,7 +291,7 @@ class AdapterTests(unittest.TestCase):
         second.values = dict(second.values, layer_height="0.16")
         self.ctx.objects.append(second)
         with patch.object(plugin, "generate", side_effect=AssertionError("backend used")):
-            with self.assertRaisesRegex(ValueError, "identical layer heights"):
+            with self.assertRaisesRegex(ValueError, "одинаковая высота слоя"):
                 plugin._prepare(self.ctx, self.options)
 
     def test_cancel_after_generation_never_installs(self):
@@ -295,7 +302,7 @@ class AdapterTests(unittest.TestCase):
             return {"plan": 1}
         with patch.object(plugin, "reference_config", return_value=object()), \
              patch.object(plugin, "generate", side_effect=fake_generate):
-            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+            with self.assertRaisesRegex(RuntimeError, "отменена"):
                 plugin._prepare(self.ctx, self.options)
         self.assertEqual(self.ctx.installed, [])
 

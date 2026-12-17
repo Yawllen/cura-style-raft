@@ -24,10 +24,10 @@ def _engine_error(code, log):
     errors = [line.strip() for line in log.splitlines()
               if re.search(r"\[(error|critical)\]|^Error:", line, re.IGNORECASE)]
     if errors:
-        return f"CuraEngine failed ({code}): " + " | ".join(errors[-3:])[-1000:]
+        return f"Сбой CuraEngine (код {code}). Диагностика CuraEngine: " + " | ".join(errors[-3:])[-1000:]
     if code in (0xC000013A, -1073741510):
-        return "CuraEngine was interrupted by Windows while generating the raft (0xC000013A)"
-    return f"CuraEngine did not produce a usable raft (exit code {code})"
+        return "Windows прервала работу CuraEngine во время создания подложки (0xC000013A)"
+    return f"CuraEngine не удалось создать подложку (код завершения {code})"
 
 
 def _validate_stl(path, settings, cancelled=None, *, check_model_bounds=True):
@@ -40,10 +40,10 @@ def _validate_stl(path, settings, cancelled=None, *, check_model_bounds=True):
         nonlocal count, min_z, max_z
         count += 1
         if not all(math.isfinite(v) for v in point):
-            raise ValueError(f'non-finite STL vertex: {path}')
+            raise ValueError(f'В STL-модели найдена нечисловая координата вершины: {path}')
         if check_model_bounds:
             if any(not 0 <= v <= bounds[i] for i, v in enumerate(point)):
-                raise ValueError(f'STL vertex outside printer limits: {path}')
+                raise ValueError(f'Вершина STL-модели выходит за пределы области печати: {path}')
             min_z = min(min_z, point[2])
             max_z = max(max_z, point[2])
 
@@ -53,7 +53,7 @@ def _validate_stl(path, settings, cancelled=None, *, check_model_bounds=True):
         if triangles and 84 + triangles * 50 == path.stat().st_size:
             for index in range(triangles):
                 if index % 1024 == 0 and cancelled and cancelled():
-                    raise RuntimeError('CuraEngine generation cancelled')
+                    raise RuntimeError('Создание подложки отменено')
                 values = struct.unpack('<12fH', source.read(50))
                 for i in (3, 6, 9):
                     vertex(values[i:i + 3])
@@ -61,21 +61,21 @@ def _validate_stl(path, settings, cancelled=None, *, check_model_bounds=True):
             source.seek(0)
             for index, raw in enumerate(source):
                 if index % 1024 == 0 and cancelled and cancelled():
-                    raise RuntimeError('CuraEngine generation cancelled')
+                    raise RuntimeError('Создание подложки отменено')
                 words = raw.split()
                 if words and words[0].lower() == b'vertex':
                     if len(words) != 4:
-                        raise ValueError(f'invalid STL vertex: {path}')
+                        raise ValueError(f'Некорректная вершина STL-модели: {path}')
                     try:
                         vertex(tuple(float(x) for x in words[1:]))
                     except ValueError as exc:
-                        raise ValueError(f'invalid STL vertex: {path}') from exc
+                        raise ValueError(f'Некорректная вершина STL-модели: {path}') from exc
     if count < 3 or count % 3:
-        raise ValueError(f'invalid or empty STL: {path}')
+        raise ValueError(f'Файл STL пуст или некорректен: {path}')
     if not check_model_bounds:
         return
     if min_z > 0.001:
-        raise ValueError(f'STL does not start on the bed: {path}')
+        raise ValueError(f'Модель STL не касается стола: {path}')
     clearance = (settings['raft_base_thickness']
                  + settings['raft_interface_layers'] * settings['raft_interface_thickness']
                  + settings['raft_surface_layers'] * settings['raft_surface_thickness']
@@ -83,12 +83,12 @@ def _validate_stl(path, settings, cancelled=None, *, check_model_bounds=True):
     # Cura can round the last printable layer above the STL's highest vertex.
     layer_allowance = max(settings['layer_height_0'], settings['layer_height'])
     if max_z + clearance + layer_allowance > bounds[2]:
-        raise ValueError(f'STL and conservative raft clearance exceed machine height: {path}')
+        raise ValueError(f'Высота модели STL с зазором подложки превышает высоту принтера: {path}')
 
 
 def _run(command, cwd, cancelled):
     if cancelled and cancelled():
-        raise RuntimeError('CuraEngine cancelled')
+        raise RuntimeError('Создание подложки отменено')
     creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     # Named files under plugin storage can be opened by path under Orca's audit.
     with tempfile.NamedTemporaryFile(dir=cwd) as empty, tempfile.NamedTemporaryFile(dir=cwd) as log:
@@ -98,9 +98,9 @@ def _run(command, cwd, cancelled):
         try:
             while process.poll() is None:
                 if cancelled and cancelled():
-                    raise RuntimeError('CuraEngine cancelled')
+                    raise RuntimeError('Создание подложки отменено')
                 if os.fstat(log.fileno()).st_size > 16 * 1024 * 1024:
-                    raise RuntimeError('CuraEngine log exceeds 16 MiB')
+                    raise RuntimeError('Журнал CuraEngine превышает 16 МиБ')
                 try:
                     process.wait(timeout=0.1)
                 except subprocess.TimeoutExpired:
@@ -115,7 +115,7 @@ def _run(command, cwd, cancelled):
                     process.wait()
         size = log.seek(0, os.SEEK_END)
         if size > 16 * 1024 * 1024:
-            raise RuntimeError('CuraEngine log exceeds 16 MiB')
+            raise RuntimeError('Журнал CuraEngine превышает 16 МиБ')
         log.seek(max(0, size - 65536))
         return process.returncode, log.read().decode('utf-8', errors='replace')
 
@@ -142,10 +142,10 @@ def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse,
     verified_models = {}
     for model in models:
         if cancelled and cancelled():
-            raise RuntimeError('CuraEngine generation cancelled')
+            raise RuntimeError('Создание подложки отменено')
         stamp = _file_stamp(model)
         if model.suffix.lower() != '.stl' or not model.is_file() or stamp[2] <= 0:
-            raise ValueError(f'invalid STL: {model}')
+            raise ValueError(f'Некорректная STL-модель: {model}')
         trusted_stamp_matches = (not check_model_bounds and isinstance(trusted_stl_stamps, dict)
                                  and trusted_stl_stamps.get(str(model)) == stamp)
         if (not trusted_stamp_matches and
@@ -161,9 +161,9 @@ def _verify_inputs(models, settings, engine, definition, work, cancelled, reuse,
             or type(supports_slice_cache) is not bool):
         _, banner = _run([str(engine)], str(work), cancelled)
         if not re.search(r'Cura_SteamEngine version 5\.13\.0(?:\b|$)', banner):
-            raise ValueError('engine does not identify itself as CuraEngine 5.13.0')
+            raise ValueError('Движок не распознан как CuraEngine 5.13.0')
         if _file_stamp(engine) != identity[1:]:
-            raise RuntimeError('CuraEngine changed during version verification')
+            raise RuntimeError('Файл CuraEngine изменился во время проверки версии')
         banner_lines = [line.strip() for line in banner.splitlines()]
         supports_raft_plan = 'Cura_RaftPlan version 1' in banner_lines
         supports_slice_cache = 'Cura_RaftSliceCache version 1' in banner_lines
@@ -203,14 +203,14 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
     source_output = Path(source_gcode_path).resolve() if source_gcode_path is not None else None
     models = [Path(path).resolve(strict=True) for path in stl_paths]
     if not models or not work.is_dir() or not engine.is_file() or not definition.is_file():
-        raise ValueError('invalid engine, definition, work directory or models')
+        raise ValueError('Некорректный движок, файл определений, рабочая папка или список моделей')
     if output is not None and (output in models or output in (engine, definition)):
-        raise ValueError('output must not overwrite an input')
+        raise ValueError('Выходной файл не должен перезаписывать входной')
     if output is not None and output.suffix.lower() != '.json':
-        raise ValueError('output must be a JSON file')
+        raise ValueError('Для выходного файла требуется формат JSON')
     if source_output and (source_output in models or source_output in (engine, definition, output)
                           or source_output.suffix.lower() != '.gcode'):
-        raise ValueError('diagnostic G-code must be a separate .gcode file')
+        raise ValueError('Диагностический G-code нужно сохранить в отдельный файл .gcode')
     supports_raft_plan, supports_slice_cache = _verify_inputs(
         models, config.settings, engine, definition, work, cancelled, reuse_verified_inputs,
         check_model_bounds=check_model_bounds, trusted_stl_stamps=trusted_stl_stamps)
@@ -253,7 +253,7 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
         if code or not gcode.is_file() or not (0 < gcode.stat().st_size <= 1024 * 1024 * 1024):
             raise RuntimeError(_engine_error(code, log))
         if cancelled and cancelled():
-            raise RuntimeError('CuraEngine generation cancelled')
+            raise RuntimeError('Создание подложки отменено')
         plan = extract_gcode(gcode, config, cancelled, include_diagnostics=include_diagnostics,
                              raft_only=raft_only)
         plan['provenance']['inputs'] = [p.name for p in models]
@@ -281,7 +281,7 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                     with gcode.open('rb') as original:
                         while True:
                             if cancelled and cancelled():
-                                raise RuntimeError('CuraEngine generation cancelled')
+                                raise RuntimeError('Создание подложки отменено')
                             chunk = original.read(1024 * 1024)
                             if not chunk:
                                 break
@@ -289,7 +289,7 @@ def generate(stl_paths, config, engine_path, definition_path, work_dir, output_p
                     target.flush()
                     os.fsync(target.fileno())
             if cancelled and cancelled():
-                raise RuntimeError('CuraEngine generation cancelled')
+                raise RuntimeError('Создание подложки отменено')
             if source_output:
                 os.replace(source_temp, source_output)
             if output is not None:

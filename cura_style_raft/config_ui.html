@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <meta charset="utf-8">
 <style>
   :root { color-scheme: light dark; }
@@ -20,27 +20,27 @@
 </style>
 <body>
 <form id="settings">
-  <label class="inline"><input type="checkbox" id="enabled"> Enable Cura raft</label>
+  <label class="inline"><input type="checkbox" id="enabled"> Использовать подложку Cura</label>
   <label>
-    Preset
+    Профиль настроек
     <select id="preset">
-      <option value="CuraDefaults">Cura defaults for the current layer heights</option>
-      <option value="Cura5.13Reference">Cura 5.13 reference (0.15 mm / 0.20 mm first layer)</option>
+      <option value="CuraDefaults">Настройки Cura для текущей высоты слоёв</option>
+      <option value="Cura5.13Reference">Эталон Cura 5.13 (0,15 мм / первый слой 0,20 мм)</option>
     </select>
   </label>
   <div class="setting">
     <label for="engine-path">CuraEngine 5.13.0</label>
     <div class="inline">
       <input id="engine-path" type="text" autocomplete="off">
-      <button id="browse" type="button" hidden>Browse…</button>
+      <button id="browse" type="button" hidden>Обзор…</button>
     </div>
     <small id="engine-status"></small>
   </div>
   <div id="controls"></div>
   <output id="status" role="status"></output>
   <div class="actions">
-    <button type="submit" id="save">Save</button>
-    <button type="button" id="restore">Restore defaults</button>
+    <button type="submit" id="save">Сохранить</button>
+    <button type="button" id="restore">Сбросить настройки</button>
   </div>
 </form>
 <script>
@@ -54,10 +54,10 @@
   const status = document.getElementById("status");
   const controls = new Map();
   const sections = {
-    general: "Raft",
-    base: "Base",
-    interface: "Middle",
-    surface: "Top"
+    general: "Подложка",
+    base: "Основание",
+    interface: "Средний слой",
+    surface: "Верхний слой"
   };
   const groups = {};
   for (const [name, title] of Object.entries(sections)) {
@@ -78,13 +78,13 @@
     caption.textContent = field.unit ? field.label + " (" + field.unit + ")" : field.label;
     const input = document.createElement(field.type === "bool" ? "select" : "input");
     if (field.type === "bool") {
-      input.add(new Option("Auto (Cura)", ""));
-      input.add(new Option("On", "true"));
-      input.add(new Option("Off", "false"));
+      input.add(new Option("Авто (Cura)", ""));
+      input.add(new Option("Вкл.", "true"));
+      input.add(new Option("Выкл.", "false"));
     } else {
       input.type = "number";
       input.step = field.type === "int" ? "1" : "any";
-      input.placeholder = "Auto (Cura)";
+      input.placeholder = "Авто (Cura)";
       for (const [property, fieldName] of [["min", "minimum_value"], ["max", "maximum_value"]]) {
         if (field[fieldName] !== undefined && Number.isFinite(Number(field[fieldName])))
           input[property] = field[fieldName];
@@ -118,9 +118,9 @@
   }
 
   function showEngine() {
-    engine.placeholder = data.engine || "Auto detect";
+    engine.placeholder = data.engine || "Автоматически";
     engineStatus.textContent = engine.value.trim() ? ""
-      : data.engine ? "Detected automatically" : "CuraEngine was not found. Choose the executable from Cura 5.13.0.";
+    : data.engine ? "Путь определён автоматически" : "CuraEngine не найден. Укажите исполняемый файл из Cura 5.13.0.";
   }
 
   window.orca.onConfig(config => {
@@ -144,7 +144,7 @@
       overrides[key] = field.type === "bool" ? input.value === "true" : input.valueAsNumber;
     }
     window.orca.saveConfig({ enabled: enabled.checked, engine_path: engine.value.trim(), preset: preset.value, overrides });
-    status.textContent = "Settings sent to Orca.";
+    status.textContent = "Настройки переданы в OrcaSlicer.";
   });
   document.getElementById("restore").addEventListener("click", () => window.orca.restoreDefaults());
   if (typeof window.orca.pickCuraEngine === "function") {

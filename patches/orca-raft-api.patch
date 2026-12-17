@@ -690,7 +690,7 @@ index c3d4b99d..2b7a6a0d 100644
  
          firstLayerObjSliceByVolume = m_shared_object->firstLayerObjSlice();
          firstLayerObjSliceByGroups = m_shared_object->firstLayerObjGroups();
-@@ -3321,18 +3326,340 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
+@@ -3321,18 +3326,350 @@ std::map<ObjectID, unsigned int> getObjectExtruderMap(const Print& print) {
      return objectExtruderMap;
  }
  
@@ -700,17 +700,17 @@ index c3d4b99d..2b7a6a0d 100644
 +    try {
 +        plan = ExternalRaftPlan::parse(input);
 +    } catch (const std::exception &e) {
-+        throw SlicingError(std::string("External raft: invalid plan: ") + e.what());
++        throw SlicingError(std::string("Ошибка в плане подложки — ") + e.what());
 +    }
 +
 +    std::scoped_lock<std::mutex> lock(this->state_mutex());
 +    if (!m_preparing_external_raft)
-+        throw SlicingError("External raft: installation is only available during prepare_raft");
++        throw SlicingError("Установить подложку можно только на этапе prepare_raft.");
 +    if (m_objects.empty())
-+        throw SlicingError("External raft: unsupported print configuration");
++        throw SlicingError("Эти настройки печати несовместимы с подложкой.");
 +    for (PrintObject *object : m_objects)
 +        if (object->is_step_started_unguarded(posSlice) || object->is_step_done_unguarded(posSlice))
-+            throw SlicingError("External raft: slicing is already computed or in progress");
++            throw SlicingError("Нарезка уже началась или завершена.");
 +    this->validate_external_raft_plan(plan);
 +    auto installed = std::make_shared<const ExternalRaftPlan>(std::move(plan));
 +    std::vector<std::pair<std::shared_ptr<const ExternalRaftPlan>, SlicingParameters>> previous;
@@ -759,7 +759,7 @@ index c3d4b99d..2b7a6a0d 100644
 +TriangleMesh Print::raft_support_footprint(double height) const
 +{
 +    if (!std::isfinite(height) || height <= 0. || !m_external_raft_plan)
-+        throw SlicingError("External raft: invalid support footprint request");
++        throw SlicingError("Не удалось определить область контакта поддержек с подложкой.");
 +
 +    const ExPolygons local_islands = m_raft_foundations ? ExPolygons() : union_ex(raft_support_foundations(*this));
 +    const ExPolygons &islands = m_raft_foundations ? *m_raft_foundations : local_islands;
@@ -839,7 +839,7 @@ index c3d4b99d..2b7a6a0d 100644
 +            contact = !intersection_ex(foundation, selected).empty();
 +        }
 +        if (!contact)
-+            throw SlicingError("External raft: a support base does not touch the printed raft. Increase raft margin or reduce surface line spacing.");
++            throw SlicingError("Основание поддержки не касается подложки. Увеличьте дополнительное поле подложки или уменьшите расстояние между линиями её поверхности.");
 +    }
 +}
 +
@@ -849,7 +849,7 @@ index c3d4b99d..2b7a6a0d 100644
 +    std::scoped_lock<std::mutex> lock(this->state_mutex());
 +    this->throw_if_canceled();
 +    if (!m_preparing_external_raft || !m_external_raft_plan)
-+        throw SlicingError("External raft: replacement is only available after support generation");
++        throw SlicingError("Заменить подложку можно только после построения поддержек.");
 +    const ExternalRaftPlan &previous = *m_external_raft_plan;
 +    if (previous.airgap != plan.airgap || previous.overlap != plan.overlap ||
 +        previous.first_model_height != plan.first_model_height || previous.model_layer_height != plan.model_layer_height ||
@@ -858,7 +858,7 @@ index c3d4b99d..2b7a6a0d 100644
 +        previous.surface_heights != plan.surface_heights || previous.layers.size() != plan.layers.size() ||
 +        !std::equal(previous.layers.begin(), previous.layers.end(), plan.layers.begin(),
 +                    [](const ExternalRaftLayer &a, const ExternalRaftLayer &b) { return a.z == b.z && a.height == b.height; }))
-+        throw SlicingError("External raft: the support footprint changed the installed layer schedule");
++        throw SlicingError("При добавлении поддержек изменились высоты слоёв подложки.");
 +    this->validate_external_raft_plan(plan, true, false);
 +    m_external_raft_plan = std::make_shared<const ExternalRaftPlan>(std::move(plan));
 +    for (PrintObject *object : m_objects)
@@ -873,33 +873,43 @@ index c3d4b99d..2b7a6a0d 100644
 +        m_config.spiral_mode.value || m_config.belt_printer.value ||
 +        m_config.enable_mixed_color_sublayer.value ||
 +        m_config.build_plate_tilt_x.value != 0. || m_config.build_plate_tilt_y.value != 0.)
-+        throw SlicingError("External raft: unsupported print configuration");
++        throw SlicingError("Эти настройки печати несовместимы с подложкой.");
 +    if (this->is_BBL_printer())
-+        throw SlicingError("External raft: the Bambu Lab printer profile is not supported by Cura-style raft");
++        throw SlicingError("Подложка Cura несовместима с профилем принтера Bambu Lab.");
 +    for (const ExternalRaftLayer &layer : plan.layers) {
 +        if (layer.acceleration && !(m_default_object_config.default_acceleration.get_at(0) > 0.))
-+            throw SlicingError("External raft: set a normal printing acceleration in Orca before overriding raft acceleration");
++            throw SlicingError("Сначала задайте в Orca обычное ускорение печати, затем укажите ускорение для подложки.");
 +        if (layer.jerk && !(m_default_object_config.default_jerk.get_at(0) > 0.))
-+            throw SlicingError("External raft: set a normal XY jerk in Orca before overriding raft jerk");
++            throw SlicingError("Сначала задайте в Orca обычный рывок по XY, затем укажите рывок для подложки.");
 +    }
 +    if (m_config.filament_shrink.get_at(0) != 100. || m_config.filament_shrinkage_compensation_z.get_at(0) != 100.)
-+        throw SlicingError("External raft: filament shrinkage compensation is unsupported");
++        throw SlicingError("Отключите компенсацию усадки филамента.");
 +    if (has_bed_exclude_volumes(m_config))
-+        throw SlicingError("External raft: volumetric bed exclusions are unsupported");
++        throw SlicingError("Объёмные запретные зоны стола не поддерживаются.");
 +    if (plan.model_layer_height - plan.overlap <= std::max(double(EPSILON), 0.001))
-+        throw SlicingError("External raft: first model layers are too close");
++        throw SlicingError("Первые слои модели расположены слишком близко друг к другу.");
 +    const double z_offset = m_config.z_offset.value;
 +    if (!std::isfinite(z_offset) || plan.model_print_z(plan.first_model_height, 0) + z_offset < 0.)
-+        throw SlicingError("External raft: invalid Z offset");
++        throw SlicingError("Недопустимое смещение по Z.");
 +    const auto close = [](double a, double b) { return std::isfinite(a) && std::isfinite(b) && std::abs(a - b) <= 1e-5; };
 +    if (this->object_extruders().size() != 1 || m_config.filament_is_mixed.get_at(0))
-+        throw SlicingError("External raft: multiple or mixed materials are unsupported");
++        throw SlicingError("Выберите один материал без смешивания.");
 +    for (const PrintObject *object : m_objects) {
 +        const auto &params = object->slicing_parameters();
-+        if (object->instances().empty() || object->has_raft() || object->has_brim() ||
-+            object->model_object()->has_custom_layering() || object->config().precise_z_height.value ||
-+            object->config().support_filament.value > 1 || object->config().support_interface_filament.value > 1)
-+            throw SlicingError("External raft: native rafts, brim and variable layers are unsupported");
++        if (object->instances().empty())
++            throw SlicingError("На пластине нет экземпляров модели.");
++        if (object->has_raft())
++            throw SlicingError("Отключите штатную подложку OrcaSlicer (raft_layers).");
++        if (object->has_brim())
++            throw SlicingError("В поле «Тип каймы» выберите «Без каймы».");
++        if (object->model_object()->has_custom_layering())
++            throw SlicingError("Удалите настройки диапазонов высоты и сбросьте переменную высоту слоя.");
++        if (object->config().precise_z_height.value)
++            throw SlicingError("В разделе «Качество» отключите «Точная высота по Z» (precise_z_height).");
++        if (object->config().support_filament.value > 1)
++            throw SlicingError("Для поддержек выберите первый филамент или значение по умолчанию (support_filament).");
++        if (object->config().support_interface_filament.value > 1)
++            throw SlicingError("Для связующего слоя поддержек выберите первый филамент или значение по умолчанию (support_interface_filament).");
 +        if (!params.valid || !std::isfinite(params.object_print_z_max) ||
 +            !close(plan.first_model_height, params.first_object_layer_height) ||
 +            !close(plan.model_layer_height, params.layer_height) ||
@@ -908,10 +918,10 @@ index c3d4b99d..2b7a6a0d 100644
 +                return object->model_object()->instance_bounding_box(*instance.model_instance).max.z() +
 +                    plan.raft_height() + plan.airgap + z_offset > m_config.printable_height.value;
 +            })))
-+            throw SlicingError("External raft: plan does not match the print configuration or height");
++            throw SlicingError("Проверьте высоту слоёв и убедитесь, что модель с подложкой помещается по высоте.");
 +    }
 +    if (m_config.printable_area.values.size() < 3)
-+        throw SlicingError("External raft: invalid printable area");
++        throw SlicingError("Недопустимая область печати.");
 +    const auto bed = get_extents(m_config.printable_area.values);
 +    const double coord_limit = double(std::numeric_limits<coord_t>::max()) * SCALING_FACTOR / 2.;
 +    if (std::abs(bed.min.x()) > coord_limit || std::abs(bed.min.y()) > coord_limit ||
@@ -921,7 +931,7 @@ index c3d4b99d..2b7a6a0d 100644
 +        !close(plan.bed_width, bed.size().x()) || !close(plan.bed_depth, bed.size().y()) ||
 +        !close(plan.bed_height, m_config.printable_height.value) ||
 +        !close(plan.first_model_height, m_config.initial_layer_print_height.value))
-+        throw SlicingError("External raft: plan does not match the print configuration or height");
++        throw SlicingError("Проверьте высоту слоёв и убедитесь, что модель с подложкой помещается по высоте.");
 +
 +    if (!validate_geometry) {
 +        this->throw_if_canceled();
@@ -937,21 +947,21 @@ index c3d4b99d..2b7a6a0d 100644
 +        this->throw_if_canceled();
 +        if (layer.z + z_offset < 0. || layer.z + z_offset > m_config.printable_height.value ||
 +            layer.height > plan.nozzle_diameter)
-+            throw SlicingError("External raft: invalid layer height");
++            throw SlicingError("Недопустимая высота слоя подложки.");
 +        for (const ExternalRaftPath &path : layer.paths) {
 +            if (checked_paths++ % 64 == 0)
 +                this->throw_if_canceled();
 +            if (path.width > std::min(plan.bed_width, plan.bed_depth))
-+                throw SlicingError("External raft: invalid extrusion width");
++                throw SlicingError("Недопустимая ширина линии подложки.");
 +            Polyline line;
 +            for (const auto &point : path.points) {
 +                if (point[0] < bed.min.x() || point[0] > bed.max.x() || point[1] < bed.min.y() || point[1] > bed.max.y())
-+                    throw SlicingError("External raft: extrusion outside printable area");
++                    throw SlicingError("Подложка выходит за пределы области печати.");
 +                line.points.emplace_back(scale_(point[0]), scale_(point[1]));
 +            }
 +            const Polygons bead = offset(line, float(scale_(path.width / 2.)), DefaultLineJoinType, DefaultLineMiterLimit, etOpenRound);
 +            if (bead.empty() || !diff(bead, printable).empty())
-+                throw SlicingError("External raft: extrusion outside printable area");
++                throw SlicingError("Подложка выходит за пределы области печати.");
 +        }
 +    }
 +}
@@ -960,7 +970,7 @@ index c3d4b99d..2b7a6a0d 100644
 +std::string Print::raft_workspace(const std::string &plugin_key, const std::string &storage_root)
 +{
 +    if (!m_raft_workspace_active || plugin_key.empty())
-+        throw std::runtime_error("Raft workspace is unavailable outside Print::process");
++        throw std::runtime_error("Рабочая папка подложки доступна только во время нарезки.");
 +    for (const auto &entry : m_raft_workspaces)
 +        if (entry.first == plugin_key)
 +            return entry.second;
@@ -1057,7 +1067,7 @@ index c3d4b99d..2b7a6a0d 100644
 +    }
 +    if (m_external_raft_plan) {
 +            if (use_cache)
-+                throw SlicingError("External raft: cached slicing is unsupported");
++                throw SlicingError("Нарежьте модель заново без использования кэша.");
 +            const bool recheck_plan = preparing_raft && m_external_raft_plan == previous_raft_plan;
 +            this->validate_external_raft_plan(*m_external_raft_plan, recheck_plan, recheck_plan);
 +            const StringObjectException error = this->validate();
@@ -1078,7 +1088,7 @@ index c3d4b99d..2b7a6a0d 100644
 +                    this->throw_if_canceled();
 +                    const double z = layer->print_z + m_config.z_offset.value;
 +                    if (!std::isfinite(z) || z < 0. || z > m_config.printable_height.value)
-+                        throw SlicingError("External raft: model layer outside printable height");
++                        throw SlicingError("Слой модели превышает допустимую высоту печати.");
 +                }
 +        }
 +        if (preparing_raft) {
@@ -1306,8 +1316,8 @@ index 9ac3b006..d9789b62 100644
 +    if (!lock.owns_lock())
 +        lock.lock();
  
-     // The following call may stop the background processing.
-     if (! print_diff.empty())
+     // The device's filament switcher state feeds filament grouping, so a change to it
+     // invalidates the grouping steps.
 @@ -1730,5 +1739,8 @@ Print::ApplyStatus Print::apply(const Model &model, DynamicPrintConfig new_full_
      }
  
@@ -1593,9 +1603,9 @@ index 701231a7..5f0bfdae 100644
          if (prev != nullptr) {
              prev->upper_layer = layer;
 @@ -1447,7 +1447,7 @@ void PrintObject::slice_volumes()
-         const size_t num_extruders = print->config().filament_diameter.size();
-         const auto   xy_hole_scaled = (num_extruders > 1 && this->is_mm_painted()) ? scaled<float>(0.f) : scaled<float>(m_config.xy_hole_compensation.value);
-         const auto   xy_contour_scaled            = (num_extruders > 1 && this->is_mm_painted()) ? scaled<float>(0.f) : scaled<float>(m_config.xy_contour_compensation.value);
+         const bool drop_xy_compensation = mm_painting_applies || fuzzy_painting_applies;
+         const auto xy_hole_scaled       = drop_xy_compensation ? scaled<float>(0.f) : scaled<float>(m_config.xy_hole_compensation.value);
+         const auto xy_contour_scaled    = drop_xy_compensation ? scaled<float>(0.f) : scaled<float>(m_config.xy_contour_compensation.value);
 -        const float  elephant_foot_compensation_scaled = (m_config.raft_layers == 0) ?
 +        const float  elephant_foot_compensation_scaled = (m_config.raft_layers == 0 && !m_external_raft_plan) ?
          	// Only enable Elephant foot compensation if printing directly on the print bed.
@@ -2272,7 +2282,7 @@ index 85bc2272..ab286ebc 100644
 +    constexpr size_t pybytes_max_facets = (size_t(PY_SSIZE_T_MAX) - 84) / 50;
 +    constexpr size_t stl_max_facets = UINT32_MAX < pybytes_max_facets ? UINT32_MAX : pybytes_max_facets;
 +    if (!count || raw.its.vertices.empty() || !copies || count > stl_max_facets / copies)
-+        throw py::value_error("Mesh is empty or exceeds binary STL limits");
++        throw py::value_error("Сетка пуста или превышает ограничения двоичного STL.");
 +    const size_t facets = count * copies;
 +    PyObject *buffer = PyBytes_FromStringAndSize(nullptr, 84 + facets * 50);
 +    if (!buffer) throw py::error_already_set();
@@ -2297,11 +2307,11 @@ index 85bc2272..ab286ebc 100644
 +            for (int v = 0; v < 3; ++v) {
 +                const auto index = face[v];
 +                if (index < 0 || size_t(index) >= mesh->its.vertices.size())
-+                    throw py::value_error("Invalid triangle indices");
++                    throw py::value_error("Неверные индексы треугольников сетки.");
 +                const auto &vertex = mesh->its.vertices[size_t(index)];
 +                for (int axis = 0; axis < 3; ++axis) {
 +                    const float value = vertex[axis];
-+                    if (!std::isfinite(value)) throw py::value_error("Invalid mesh vertex");
++                    if (!std::isfinite(value)) throw py::value_error("Некорректная вершина сетки.");
 +                    uint32_t bits;
 +                    static_assert(sizeof(bits) == sizeof(value), "STL requires 32-bit floats");
 +                    std::memcpy(&bits, &value, sizeof(bits));
@@ -2328,7 +2338,7 @@ index 85bc2272..ab286ebc 100644
          }, "The source orca.host.ModelObject from the Print's own model snapshot.")
 +        .def("mesh", [](const PrintObject& o) {
 +            if (o.print()->get_plate_index() != 0 || !o.print()->get_plate_origin().isZero())
-+                throw std::runtime_error("PrintObject.mesh requires plate 0 at the origin");
++                throw std::runtime_error("Для PrintObject.mesh выберите первую пластину с началом в точке (0, 0).");
 +            TriangleMesh result;
 +            const TriangleMesh raw = o.model_object()->raw_mesh();
 +            for (const PrintInstance &instance : o.instances()) {
@@ -2340,7 +2350,7 @@ index 85bc2272..ab286ebc 100644
 +        }, "Combined world-space mesh of the printable instances in this PrintObject.")
 +        .def("raft_mesh_stl", [](const PrintObject& o) {
 +            if (o.print()->get_plate_index() != 0 || !o.print()->get_plate_origin().isZero())
-+                throw std::runtime_error("PrintObject.raft_mesh_stl requires plate 0 at the origin");
++                throw std::runtime_error("Для PrintObject.raft_mesh_stl выберите первую пластину с началом в точке (0, 0).");
 +            if (o.print()->canceled()) throw CanceledException();
 +            return raft_stl_meshes(o.model_object()->raw_mesh(), o.print(), &o);
 +        })
@@ -2395,29 +2405,29 @@ index ed2a6aee..08b0193a 100644
             "None if absent. Shorthand for ctx.print.config_value(key).")
 +        .def("raft_workspace", [](const SlicingPipelineContext &ctx) {
 +            if ((ctx.step != SlicingPipelineStepPlugin::psPrepareRaft && ctx.step != SlicingPipelineStepPlugin::psFinalizeRaft) || !ctx.print || ctx.object)
-+                throw py::value_error("raft_workspace is only available in raft hooks");
++                throw py::value_error("raft_workspace доступен только при обработке подложки.");
 +            const std::string key = PluginAuditManager::instance().current_plugin();
-+            if (key.empty()) throw std::runtime_error("raft_workspace requires a plugin callback");
++            if (key.empty()) throw std::runtime_error("Вызывайте raft_workspace из обработчика плагина.");
 +            return ctx.print->raft_workspace(key, PluginManager::instance().get_storage_dir(key));
 +        })
 +        .def("raft_stl", [](const SlicingPipelineContext &ctx, const TriangleMesh &mesh) {
 +            if ((ctx.step != SlicingPipelineStepPlugin::psPrepareRaft && ctx.step != SlicingPipelineStepPlugin::psFinalizeRaft) || !ctx.print || ctx.object)
-+                throw py::value_error("raft_stl is only available in raft hooks");
++                throw py::value_error("raft_stl доступен только при обработке подложки.");
 +            return raft_stl_bytes(mesh, ctx.print);
 +        })
 +        .def("install_raft", [](const SlicingPipelineContext& ctx, const py::dict& plan) {
 +            if (ctx.step != SlicingPipelineStepPlugin::psPrepareRaft || !ctx.print || ctx.object)
-+                throw py::value_error("install_raft is only available at psPrepareRaft");
++                throw py::value_error("install_raft доступен только на этапе psPrepareRaft.");
 +            ctx.print->install_external_raft_plan(py_to_json(plan));
 +        }, py::arg("plan"))
 +        .def("raft_support_footprint", [](const SlicingPipelineContext &ctx, double height) {
 +            if (ctx.step != SlicingPipelineStepPlugin::psFinalizeRaft || !ctx.print || ctx.object)
-+                throw py::value_error("raft_support_footprint is only available at psFinalizeRaft");
++                throw py::value_error("raft_support_footprint доступен только на этапе psFinalizeRaft.");
 +            return std::make_shared<TriangleMesh>(ctx.print->raft_support_footprint(height));
 +        }, py::arg("height"))
 +        .def("finalize_raft", [](const SlicingPipelineContext &ctx, const py::dict &plan) {
 +            if (ctx.step != SlicingPipelineStepPlugin::psFinalizeRaft || !ctx.print || ctx.object)
-+                throw py::value_error("finalize_raft is only available at psFinalizeRaft");
++                throw py::value_error("finalize_raft доступен только на этапе psFinalizeRaft.");
 +            ctx.print->finalize_external_raft_plan(py_to_json(plan));
 +        }, py::arg("plan"))
          .def("cancelled", &SlicingPipelineContext::cancelled);
@@ -2648,7 +2658,7 @@ index 500cace2..e8ebdedc 100644
 +            if (step == SlicingPipelineStepPlugin::psPrepareRaft)
 +                p.install_external_raft_plan(json);
 +        });
-+        CHECK_THROWS_WITH(print.process(), "External raft: filament shrinkage compensation is unsupported");
++        CHECK_THROWS_WITH(print.process(), "Отключите компенсацию усадки филамента.");
 +        CHECK_FALSE(print.objects().front()->external_raft_plan());
 +        Print::set_slicing_pipeline_hook_fn(nullptr);
 +    }
@@ -2675,21 +2685,21 @@ index 500cace2..e8ebdedc 100644
 +    double model_height = 2.;
 +    SECTION("A raft layer cannot move below the bed") {
 +        config.set_deserialize_strict("z_offset", "-0.3");
-+        expected_error = "External raft: invalid layer height";
++        expected_error = "Недопустимая высота слоя подложки.";
 +    }
 +    SECTION("The model cannot move above the printable height") {
 +        config.set_deserialize_strict("z_offset", "249");
-+        expected_error = "External raft: plan does not match the print configuration or height";
++        expected_error = "Проверьте высоту слоёв и убедитесь, что модель с подложкой помещается по высоте.";
 +    }
 +    SECTION("The first two model layers must remain distinct") {
 +        json["schedule"]["overlap"] = .1495;
-+        expected_error = "External raft: first model layers are too close";
++        expected_error = "Первые слои модели расположены слишком близко друг к другу.";
 +    }
 +    SECTION("A rounded model layer cannot exceed the printable height") {
 +        model_height = 248.39;
 +        config.set_deserialize_strict("z_offset", "0.4");
 +        json["schedule"]["overlap"] = 0.;
-+        expected_error = "External raft: model layer outside printable height";
++        expected_error = "Слой модели превышает допустимую высоту печати.";
 +    }
 +    init_print({make_cube(20., 20., model_height)}, print, model, config);
 +    Print::set_slicing_pipeline_hook_fn([&](Print &p, const PrintObject *, SlicingPipelineStepPlugin step) {
@@ -3457,17 +3467,17 @@ index 00000000..c0a13096
 +double number(const nlohmann::json& value, bool positive)
 +{
 +    if (!value.is_number())
-+        throw std::invalid_argument("External raft: expected a number");
++        throw std::invalid_argument("Ожидалось число.");
 +    const double result = value.get<double>();
 +    if (!std::isfinite(result) || result > max_numeric_value || (positive ? result <= 0. : result < 0.))
-+        throw std::invalid_argument("External raft: invalid numeric value");
++        throw std::invalid_argument("Недопустимое числовое значение.");
 +    return result;
 +}
 +
 +std::vector<double> heights(const nlohmann::json& input)
 +{
 +    if (!input.is_array() || input.size() > max_layers)
-+        throw std::invalid_argument("External raft: invalid height list");
++        throw std::invalid_argument("Неверный список высот слоёв.");
 +    std::vector<double> result;
 +    result.reserve(input.size());
 +    for (const auto& height : input)
@@ -3481,11 +3491,11 @@ index 00000000..c0a13096
 +    if (value == schedule.end())
 +        return 0.;
 +    if (!value->is_number())
-+        throw std::invalid_argument("External raft: invalid section Z offset");
++        throw std::invalid_argument("Неверное смещение секции по Z.");
 +    const double offset = value->get<double>();
 +    if (!std::isfinite(offset) || (layers.empty() ? offset != 0. :
 +        offset <= -layers.front() || offset > layers.front()))
-+        throw std::invalid_argument("External raft: invalid section Z offset");
++        throw std::invalid_argument("Неверное смещение секции по Z.");
 +    return offset;
 +}
 +}
@@ -3504,12 +3514,12 @@ index 00000000..c0a13096
 +ExternalRaftPlan ExternalRaftPlan::parse(const nlohmann::json& input)
 +{
 +    if (!input.is_object() || input.value("schema", std::string()) != "cura-raft/v1")
-+        throw std::invalid_argument("External raft: unsupported schema");
++        throw std::invalid_argument("Неподдерживаемая версия формата подложки.");
 +    const auto& schedule = input.at("schedule");
 +    ExternalRaftPlan plan;
 +    const auto& provenance = input.at("provenance");
 +    if (provenance.at("coordinates") != "plate-local-mm")
-+        throw std::invalid_argument("External raft: unsupported coordinate frame");
++        throw std::invalid_argument("Неподдерживаемая система координат.");
 +    const auto& machine = provenance.at("machine");
 +    plan.nozzle_diameter = number(machine.at("nozzle_diameter"), true);
 +    plan.filament_diameter = number(machine.at("filament_diameter"), true);
@@ -3526,11 +3536,11 @@ index 00000000..c0a13096
 +    plan.first_model_height = number(schedule.at("first_model_height"), true);
 +    plan.model_layer_height = number(schedule.at("model_layer_height"), true);
 +    if (plan.base_heights.size() != 1 || plan.overlap >= plan.model_layer_height)
-+        throw std::invalid_argument("External raft: unsupported schedule");
++        throw std::invalid_argument("Недопустимые параметры слоёв подложки.");
 +    const size_t count = plan.base_heights.size() + plan.interface_heights.size() + plan.surface_heights.size();
 +    const auto& layers = input.at("layers");
 +    if (count > max_layers || !layers.is_array() || layers.size() != count)
-+        throw std::invalid_argument("External raft: layer count does not match schedule");
++        throw std::invalid_argument("Количество слоёв не совпадает с планом.");
 +
 +    size_t path_count = 0, point_count = 0, index = 0;
 +    double expected_z = 0.;
@@ -3546,11 +3556,11 @@ index 00000000..c0a13096
 +            expected_z += expected_height;
 +            if (!std::isfinite(expected_z) || layer.kind != kind || layer.z - last_z < .001 - z_tolerance ||
 +                std::abs(layer.height - expected_height) > z_tolerance || std::abs(layer.z - expected_z) > z_tolerance)
-+                throw std::invalid_argument("External raft: layer does not match schedule");
++                throw std::invalid_argument("Слой не соответствует плану.");
 +            last_z = layer.z;
 +            if (const auto motion = item.find("motion"); motion != item.end()) {
 +                if (!motion->is_object())
-+                    throw std::invalid_argument("External raft: invalid layer motion settings");
++                    throw std::invalid_argument("Неверные параметры движения для слоя.");
 +                if (const auto it = motion->find("acceleration"); it != motion->end())
 +                    layer.acceleration = number(*it, true);
 +                if (const auto it = motion->find("jerk"); it != motion->end())
@@ -3558,12 +3568,12 @@ index 00000000..c0a13096
 +                if (const auto it = motion->find("fan_percent"); it != motion->end()) {
 +                    layer.fan_percent = number(*it, false);
 +                    if (*layer.fan_percent > 100.)
-+                        throw std::invalid_argument("External raft: fan speed must be between 0 and 100%");
++                        throw std::invalid_argument("Скорость вентилятора должна быть от 0 до 100 %.");
 +                }
 +            }
 +            const auto& paths = item.at("paths");
 +            if (!paths.is_array() || paths.empty() || paths.size() > max_paths - path_count)
-+                throw std::invalid_argument("External raft: invalid path count");
++                throw std::invalid_argument("Недопустимое количество траекторий.");
 +            path_count += paths.size();
 +            layer.paths.reserve(paths.size());
 +            for (const auto& entry : paths) {
@@ -3573,22 +3583,22 @@ index 00000000..c0a13096
 +                path.speed_mm_s = number(entry.at("speed_mm_s"), true);
 +                const auto& points = entry.at("points");
 +                if (!points.is_array() || points.size() < 2 || points.size() > max_points - point_count)
-+                    throw std::invalid_argument("External raft: invalid point count");
++                    throw std::invalid_argument("Недопустимое количество точек.");
 +                point_count += points.size();
 +                path.points.reserve(points.size());
 +                bool nonzero = false;
 +                for (const auto& point : points) {
 +                    if (!point.is_array() || point.size() != 2 || !point[0].is_number() || !point[1].is_number())
-+                        throw std::invalid_argument("External raft: invalid point");
++                        throw std::invalid_argument("Неверно задана точка.");
 +                    std::array<double, 2> p{point[0].get<double>(), point[1].get<double>()};
 +                    if (!std::isfinite(p[0]) || !std::isfinite(p[1]) ||
 +                        std::abs(p[0]) > max_numeric_value || std::abs(p[1]) > max_numeric_value)
-+                        throw std::invalid_argument("External raft: invalid point coordinate");
++                        throw std::invalid_argument("Неверная координата точки.");
 +                    if (!path.points.empty() && p != path.points.back()) nonzero = true;
 +                    path.points.push_back(p);
 +                }
 +                if (!nonzero)
-+                    throw std::invalid_argument("External raft: zero-length path");
++                    throw std::invalid_argument("Длина траектории равна нулю.");
 +                layer.paths.push_back(std::move(path));
 +            }
 +            plan.layers.push_back(std::move(layer));
@@ -3818,7 +3828,7 @@ index 00000000..4e45a104
 +    REQUIRE(installed);
 +    REQUIRE_FALSE(descriptor.plugin_key.empty());
 +    REQUIRE_FALSE(descriptor.plugin_root.empty());
-+    REQUIRE(descriptor.version == "0.1.0a7");
++    REQUIRE(descriptor.version == "0.1.0a10");
 +    CHECK(descriptor.plugin_key == "cura_style_raft_prototype");
 +
 +    manager.discover_plugins(false, true);

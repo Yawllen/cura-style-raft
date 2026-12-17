@@ -17,16 +17,16 @@ def _number(value, name):
     try:
         number = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a finite positive number") from exc
+        raise ValueError(f"{name}: укажите конечное положительное число") from exc
     if not math.isfinite(number) or number <= 0:
-        raise ValueError(f"{name} must be a finite positive number")
+        raise ValueError(f"{name}: укажите конечное положительное число")
     return number
 
 
 def _single(value, name):
     parts = str(value).split(",")
     if len(parts) != 1:
-        raise ValueError(f"{name}: only one extruder/filament is supported")
+        raise ValueError(f"{name}: поддерживается только один экструдер и один материал")
     return _number(parts[0], name)
 
 
@@ -40,7 +40,7 @@ def _machine(ctx):
         if len(points) != 4 or set(points) != {(0., 0.), (width, 0.), (width, depth), (0., depth)}:
             raise ValueError()
     except (AttributeError, TypeError, ValueError) as exc:
-        raise ValueError("printable_area must be a rectangular bed starting at 0,0") from exc
+        raise ValueError("Область печати должна быть прямоугольной, с началом координат в точке 0,0") from exc
     return {"machine_width": _number(width, "bed width"),
             "machine_depth": _number(depth, "bed depth"),
             "machine_height": _number(ctx.config_value("printable_height"), "printable_height"),
@@ -51,44 +51,46 @@ def _machine(ctx):
 
 def _preflight(ctx):
     if not callable(getattr(ctx, "install_raft", None)) or not callable(getattr(ctx, "cancelled", None)):
-        raise ValueError("Patched OrcaSlicer external-raft API is required")
+        raise ValueError("Требуется OrcaSlicer с поддержкой внешней подложки")
     if ctx.print is None or ctx.object is not None:
-        raise ValueError("External raft requires the prepare_raft print context")
+        raise ValueError("Внешнюю подложку можно подготовить только на этапе prepare_raft")
     objects = ctx.print.objects()
     if not objects:
-        raise ValueError("External raft requires at least one print object")
+        raise ValueError("Для подготовки подложки нужна хотя бы одна модель")
     layer = _number(objects[0].config_value("layer_height"), "layer_height")
     for obj in objects:
         model = obj.model_object()
         if not callable(getattr(obj, "mesh", None)):
-            raise ValueError("Patched OrcaSlicer PrintObject.mesh() API is required")
+            raise ValueError("В этой версии OrcaSlicer недоступна функция чтения сетки модели")
         if any(not v.is_model_part() for v in model.volumes()):
-            raise ValueError("Only model-part volumes are supported")
+            raise ValueError("Поддерживаются только объёмы типа «Модель»")
+        if obj.config_value("precise_z_height") == "1":
+            raise ValueError("В разделе «Качество» отключите «Точная высота по Z» (precise_z_height).")
         if model.has_custom_layering():
-            raise ValueError("Variable layer heights are unsupported")
+            raise ValueError("Переменная высота слоя не поддерживается")
         if abs(_number(obj.config_value("layer_height"), "layer_height") - layer) > 1e-5:
-            raise ValueError("All print objects must use identical layer heights")
+            raise ValueError("У всех объектов должна быть одинаковая высота слоя")
         if obj.config_value("raft_layers") not in ("0", None):
-            raise ValueError("raft_layers is unsupported")
+            raise ValueError("Установите число слоёв штатного рафта OrcaSlicer (raft_layers) равным нулю")
         if obj.config_value("enable_support") not in ("0", None) and not callable(
             getattr(ctx, "raft_support_footprint", None)
         ):
-            raise ValueError("enable_support requires an Orca build with external raft support")
+            raise ValueError("Параметр enable_support требует OrcaSlicer с поддержкой внешней подложки")
         if obj.config_value("brim_type") != "no_brim":
-            raise ValueError("Brim is unsupported; select no_brim")
+            raise ValueError("В поле «Тип каймы» выберите «Без каймы»")
         for key in ("support_filament", "support_interface_filament"):
             value = obj.config_value(key)
             if value is not None and int(value) > 1:
-                raise ValueError("Multiple extruders are unsupported")
+                raise ValueError(f"{key} — выберите первый филамент или значение по умолчанию")
     for key in ("spiral_mode", "belt_printer"):
         if ctx.config_value(key) not in ("0", None):
-            raise ValueError(f"{key} is unsupported")
+            raise ValueError(f"Параметр {key} не поддерживается")
     if ctx.config_value("print_sequence") != "by layer":
-        raise ValueError("Sequential printing is unsupported")
+        raise ValueError("Последовательная печать не поддерживается")
     for key in ("filament_shrink", "filament_shrinkage_compensation_z"):
         value = ctx.config_value(key)
         if not isinstance(value, str) or not value.endswith("%") or _single(value[:-1], key) != 100:
-            raise ValueError(f"{key} must be 100%; filament shrinkage compensation is unsupported")
+            raise ValueError(f"{key}: задайте 100%. Компенсация усадки материала не поддерживается")
     machine, first = _machine(ctx)
     return objects, machine, layer, first
 
@@ -97,25 +99,25 @@ def _write_stl(mesh, path, cancelled):
     triangles = mesh.triangle_count()
     vertices = mesh.vertex_count()
     if not triangles or not vertices or triangles > 0xFFFFFFFF:
-        raise ValueError("Mesh is empty or exceeds the binary STL facet limit")
+        raise ValueError("Сетка модели пуста или превышает допустимое для STL число граней")
     with path.open("wb") as output:
         output.write(bytes(80) + struct.pack("<I", triangles))
         for index in range(triangles):
             if index % 1024 == 0 and cancelled():
-                raise RuntimeError("Cura raft cancelled")
+                raise RuntimeError("Нарезка отменена")
             indices = mesh.triangle(index)
             if len(indices) != 3 or any(i < 0 or i >= vertices for i in indices):
-                raise ValueError("Invalid triangle indices")
+                raise ValueError("Некорректные индексы треугольника в сетке модели")
             coords = [float(c) for i in indices for c in mesh.vertex(i)]
             if len(coords) != 9 or not all(math.isfinite(c) for c in coords):
-                raise ValueError("Invalid mesh vertex")
+                raise ValueError("Некорректные координаты вершины сетки модели")
             output.write(struct.pack("<12fH", 0., 0., 0., *coords, 0))
 
 
 def _prepare(ctx, options, *, finalize=False):
     options = DEFAULT_CONFIG | options
     if type(options.get("enabled")) is not bool:
-        raise ValueError("enabled must be a boolean")
+        raise ValueError("Параметр включения подложки должен содержать логическое значение")
     if not options["enabled"]:
         return
     objects, machine, layer, first = _preflight(ctx)
@@ -126,12 +128,12 @@ def _prepare(ctx, options, *, finalize=False):
             overrides[f"raft_{section}_z_offset"] = 0.
     preset = options.get("preset")
     if preset == "Cura5.13Reference" and (abs(layer - 0.15) > 1e-5 or abs(first - 0.2) > 1e-5):
-        raise ValueError("Cura5.13Reference requires Orca layer height 0.15 and first layer height 0.2 mm")
+        raise ValueError("Профиль «Эталон Cura 5.13» требует высоту слоя 0,15 мм и высоту первого слоя 0,2 мм")
     if preset not in ("Cura5.13Reference", "CuraDefaults"):
-        raise ValueError("preset must be Cura5.13Reference or CuraDefaults")
+        raise ValueError("Выбран неизвестный профиль подложки")
     engine = find_engine(options["engine_path"])
     if engine is None:
-        raise ValueError("CuraEngine 5.13.0 was not found. Choose it in Process > Others > Plugin Configuration.")
+        raise ValueError("Не найден CuraEngine 5.13.0. Укажите путь к нему в настройках конфигурации плагина")
     definition = DEFINITION_DIR / "fdmprinter.def.json"
     for setting in ("acceleration", "jerk"):
         if any(key.endswith("_" + setting) for key in overrides):
@@ -156,7 +158,7 @@ def _prepare(ctx, options, *, finalize=False):
             resolved["layer_0_z_overlap"] = min(resolved["layer_0_z_overlap"], max(0., layer - .003))
         config = Config(resolved, {"preset": "CuraDefaults"})
     if ctx.cancelled():
-        raise RuntimeError("Cura raft cancelled")
+        raise RuntimeError("Нарезка отменена")
     footprint = None
     if finalize:
         # Cura must intersect the footprint mesh on its first model layer.
@@ -174,7 +176,7 @@ def _prepare(ctx, options, *, finalize=False):
         native_stl_stamps = {}
         for index, obj in enumerate(objects):
             if ctx.cancelled():
-                raise RuntimeError("Cura raft cancelled")
+                raise RuntimeError("Нарезка отменена")
             stl = folder / f"model-{index}.stl"
             if native_export:
                 # The host owns this directory for exactly one Print::process invocation.
@@ -204,7 +206,7 @@ def _prepare(ctx, options, *, finalize=False):
                         trusted_stl_stamps=native_stl_stamps,
                         check_model_bounds=False, raft_slice_cache=raft_slice_cache)
         if ctx.cancelled():
-            raise RuntimeError("Cura raft cancelled")
+            raise RuntimeError("Нарезка отменена")
         plan = {key: plan[key] for key in ("schema", "schedule", "layers", "provenance")}
         if finalize:
             ctx.finalize_raft(plan)
@@ -238,15 +240,15 @@ class CuraRaft(orca.slicing.SlicingPipelineCapabilityBase):
         try:
             options = json.loads(self.get_config())
             if not isinstance(options, dict):
-                raise ValueError("Plugin configuration must be a JSON object")
+                raise ValueError("Настройки плагина должны быть объектом JSON")
             _prepare(ctx, options, finalize=finalize)
             return orca.ExecutionResult.success()
         except PermissionError as exc:
             if "subprocess.Popen" in str(exc) and "audit permission required" in str(exc):
                 return orca.ExecutionResult.failure(
                     orca.PluginResult.FatalError,
-                    "Cura raft: allow CuraEngine to run in Orca's permission dialog, then click Slice plate again.",
+                    "Разрешите запуск CuraEngine в запросе OrcaSlicer, затем запустите нарезку ещё раз.",
                 )
-            return orca.ExecutionResult.failure(orca.PluginResult.FatalError, f"Cura raft: {exc}")
+            return orca.ExecutionResult.failure(orca.PluginResult.FatalError, str(exc))
         except Exception as exc:
-            return orca.ExecutionResult.failure(orca.PluginResult.FatalError, f"Cura raft: {exc}")
+            return orca.ExecutionResult.failure(orca.PluginResult.FatalError, str(exc))

@@ -79,7 +79,7 @@ class ParserTests(unittest.TestCase):
         for incomplete in incomplete_plans:
             for include_diagnostics in (True, False):
                 with self.subTest(include_diagnostics=include_diagnostics, incomplete=incomplete):
-                    with self.assertRaisesRegex(ValueError, 'initial model layers'):
+                    with self.assertRaisesRegex(ValueError, 'слои модели не завершены'):
                         self.parse(incomplete, include_diagnostics=include_diagnostics)
 
     def test_raft_only_partial_plan_requires_header_and_rejects_model_tags(self):
@@ -90,11 +90,11 @@ class ParserTests(unittest.TestCase):
         self.assertFalse({'source_stream', 'model_layers', 'measurements'} & plan.keys())
 
         for text, message in ((partial.replace(';CURA_RAFT_PLAN:1', ';CURA_RAFT_PLAN:2', 1),
-                               'raft-only plan header'),
-                              (partial + ';LAYER:0\n', 'model layer in raft-only plan')):
+                               'признака режима только подложки'),
+                              (partial + ';LAYER:0\n', 'слой модели')):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 self.parse(text, include_diagnostics=False, raft_only=True)
-        with self.assertRaisesRegex(ValueError, 'cannot include diagnostics'):
+        with self.assertRaisesRegex(ValueError, 'несовместим с диагностикой'):
             self.parse(partial, raft_only=True)
 
     def test_relative_modes(self):
@@ -129,9 +129,9 @@ class ParserTests(unittest.TestCase):
 
     def test_travel_must_stay_inside_printer_limits(self):
         for motion in ('G0 X-100\nG0 X10', 'G0 Z-1\nG0 Z0.24'):
-            with self.subTest(motion=motion), self.assertRaisesRegex(ValueError, 'motion outside bed'):
+            with self.subTest(motion=motion), self.assertRaisesRegex(ValueError, 'выходит за пределы стола'):
                 self.parse(sample().replace(';LAYER:-5', ';LAYER:-5\n' + motion, 1))
-        with self.assertRaisesRegex(ValueError, 'motion outside bed'):
+        with self.assertRaisesRegex(ValueError, 'выходит за пределы стола'):
             self.parse(sample().replace('G1 X10 Y10 F1200', 'G0 X-1\nG1 X10 Y10 F1200', 1))
 
     def test_thin_models_and_declared_truncation(self):
@@ -139,19 +139,19 @@ class ParserTests(unittest.TestCase):
             text = ';LAYER_COUNT:' + str(count) + '\n' + sample().split(f';LAYER:{count}')[0]
             plan = self.parse(text)
             self.assertTrue(plan['model_layers'][str(count - 1)]['volume_mm3'] > 0)
-        with self.assertRaisesRegex(ValueError, 'initial model layers'):
+        with self.assertRaisesRegex(ValueError, 'слои модели не завершены'):
             self.parse(';LAYER_COUNT:3\n' + sample().split(';LAYER:1')[0])
 
     def test_model_height_includes_raft_clearance(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'model.stl'
             path.write_text('solid x\nvertex 1 1 0\nvertex 2 1 0\nvertex 1 1 249.9\nendsolid x\n')
-            with self.assertRaisesRegex(ValueError, 'raft clearance'):
+            with self.assertRaisesRegex(ValueError, 'зазором подложки'):
                 _validate_stl(path, settings())
             path.write_text('solid x\nvertex 1 1 0\nvertex 2 1 0\nvertex 1 1 1.83\nendsolid x\n')
             config = settings()
             config.update({'machine_height': 3, 'layer_0_z_overlap': 0})
-            with self.assertRaisesRegex(ValueError, 'raft clearance'):
+            with self.assertRaisesRegex(ValueError, 'зазором подложки'):
                 _validate_stl(path, config)
 
     def test_native_stl_stamp_skips_only_the_unchanged_unbounded_validation(self):
@@ -202,7 +202,7 @@ class ParserTests(unittest.TestCase):
             with patch('cura_style_raft.raft_engine._run', side_effect=run), \
                  patch('cura_style_raft.raft_engine._validate_stl'), \
                  patch('cura_style_raft.raft_engine.check_resolved'):
-                with self.assertRaisesRegex(RuntimeError, 'cancelled'):
+                with self.assertRaisesRegex(RuntimeError, 'отменено'):
                     generate([stl], Config(settings()), engine, definition, folder, output,
                              cancelled=lambda: len(calls) == 2)
             self.assertEqual(len(calls), 2)
