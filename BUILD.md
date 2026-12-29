@@ -1,6 +1,6 @@
 # Сборка и разработка
 
-Для сборки wheel нужен Python 3.12 или новее. Для сборки Orca в Windows x64 нужны Visual Studio с инструментами C++, Git, CMake и Perl. Разместите рабочий каталог по короткому пути, чтобы компилятор мог открыть заголовки OpenCascade. Параметры штатного скрипта описаны в [build_win.bat для OrcaSlicer v2.5.4](https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.4/build_win.bat).
+Для сборки wheel нужен Python 3.12 или новее. Для сборки Orca в Windows x64 нужны Visual Studio с инструментами C++, Git, CMake и Perl. Разместите рабочий каталог по короткому пути, чтобы компилятор мог открыть заголовки OpenCascade. Параметры штатного скрипта описаны в [build_win.bat для OrcaSlicer v2.5.5](https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.5/build_win.bat).
 
 ## Собрать wheel
 
@@ -10,7 +10,7 @@
 python -B .\tools\build_wheel.py --output-dir .\dist
 ```
 
-Результат — `dist/cura_style_raft_prototype-0.1.0a10-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
+Результат — `dist/cura_style_raft_prototype-0.1.0a11-py3-none-any.whl`. Wheel загружается в Orca с патчем из этого репозитория.
 
 ## Упаковать следующий Windows-релиз из готовых бинарников
 
@@ -41,12 +41,12 @@ python -B .\tools\build_wheel.py --output-dir .\dist
 
 ```powershell
 $root = (Get-Location).Path
-$orca = 'C:\orca-src\orca-2.5.4'
+$orca = 'C:\orca-src\orca-2.5.5'
 $patch = Join-Path $root 'patches/orca-raft-api.patch'
 New-Item -ItemType Directory -Path (Split-Path -Parent $orca) -Force | Out-Null
-git -c core.longpaths=true clone --depth 1 --branch v2.5.4 https://github.com/OrcaSlicer/OrcaSlicer.git $orca
+git -c core.longpaths=true clone --depth 1 --branch v2.5.5 https://github.com/OrcaSlicer/OrcaSlicer.git $orca
 if ($LASTEXITCODE -ne 0) { throw 'Не удалось получить исходники OrcaSlicer' }
-if ((git -C $orca rev-parse HEAD) -ne '74449c731fb5ebcbb13dd950aa2016feef83a76c') {
+if ((git -C $orca rev-parse HEAD) -ne '3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a') {
     throw 'Неожиданный коммит OrcaSlicer'
 }
 git -C $orca apply --check $patch

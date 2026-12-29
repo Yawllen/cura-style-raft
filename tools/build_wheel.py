@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 NAME = "cura_style_raft_prototype"
-VERSION = "0.1.0a10"
+VERSION = "0.1.0a11"
 DIST_INFO = f"{NAME}-{VERSION}.dist-info"
 ROOT = Path(__file__).resolve().parent.parent
 
